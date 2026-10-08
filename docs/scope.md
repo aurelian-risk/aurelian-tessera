@@ -90,7 +90,7 @@ is `ASST.5.1`, with no authenticity value.
 apply to the whole information domain; 265 are applied requirements with no category, and
 each needs a relevance decision of its own (STM.2.1.5).
 
-**208 requirements leave a parameter open** - `{{ insert: param, … }}` in the prose, a
+**209 requirements leave a parameter open** - `{{ insert: param, … }}` in the prose, a
 period or a role the institution sets (STM.5.1).
 
 **Migration is already mapped.** `control_layer/Mappings/IT-GS2023-zu-GSpp/` holds 1013 and
@@ -153,7 +153,7 @@ and "Verteilungseffekt" do not occur in the method catalogue at all.
 
 Done, in this order:
 
-1. **`test:e2e` rewritten for this product** - 474 checks against the portable build,
+1. **`test:e2e` rewritten for this product** - 475 checks against the portable build,
    without network, driven by the position of a group in the taxonomy and by the heading of
    the section a table sits in, never by label text.
 2. **Vocabularies derived from the publication, and kept current.** `npm run sync` runs

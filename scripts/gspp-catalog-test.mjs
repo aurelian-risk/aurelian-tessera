@@ -281,7 +281,8 @@ for (const [k, field] of [["modal_verb", "modal_verb"], ["sec_level", "sec_level
 // standard. Read as they stand, those blanks are OSCAL markup in the middle of a sentence.
 {
   const withParams = records.filter((r) => set(r, "params"));
-  ok("the parameters a requirement leaves open arrive with it", withParams.length === 208,
+  // 208 until the catalogue of 2026-09-24, which gave GC.12.1 one.
+  ok("the parameters a requirement leaves open arrive with it", withParams.length === 209,
     `${withParams.length} - does a field declare vocabulary: "@params"?`);
   ok("no requirement text still carries the insert markup",
     records.every((r) => !/\{\{\s*insert/.test(String(r.description ?? ""))),

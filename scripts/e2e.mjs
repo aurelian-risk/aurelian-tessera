@@ -2791,6 +2791,19 @@ try {
     });
     ok("a workshop too wide for the window shows one bar, in the head under the workshop bar",
       !!place && place.inHead && place.belowTabs && place.thumb >= 36 && place.height > 0, JSON.stringify(place));
+    // The bar grows under the pointer inside a fixed height: the head is what the registers'
+    // sticky heads are measured against, and it moved by 4 px whenever the pointer crossed it.
+    {
+      const headH = () => page.evaluate(() => document.querySelector(".study-head").getBoundingClientRect().height);
+      const h0 = await headH();
+      const tb = await page.locator(".hbar-track").boundingBox();
+      await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+      await page.waitForTimeout(250);
+      const grown = (await page.locator(".hbar-track").boundingBox()).height, h1 = await headH();
+      ok("...it grows under the pointer, and the head does not grow with it", grown > tb.height && h1 === h0,
+        JSON.stringify({ track: [tb.height, grown], head: [h0, h1] }));
+      await page.mouse.move(1, 1);
+    }
     const at = () => page.evaluate(() => {
       const bodies = [...document.querySelectorAll(".panel-body[data-hs]")].filter((b) => b.querySelector("thead"));
       const x = (b, i) => Math.round(b.querySelectorAll("thead th")[i].getBoundingClientRect().left - b.getBoundingClientRect().left);

@@ -27,7 +27,7 @@ export const CATEGORY_EN: Record<string, string> = {
   "Dateiserver": "File servers",
   "DNS-Server": "DNS servers",
   "E-Mail": "Email",
-  "Faxe": "Fax",
+  "Faxanwendungen": "Fax applications",
   "Interpersonelle Kommunikation": "Interpersonal communication",
   "Office-Anwendungen": "Office applications",
   "TK-Anwendungen": "Telephony applications",
@@ -52,15 +52,19 @@ export const CATEGORY_EN: Record<string, string> = {
   "Räume": "Rooms",
   "Räume für technische Infrastruktur": "Technical infrastructure rooms",
   "Serverräume": "Server rooms",
-  "Datenträgerarchiv": "Media archive",
+  "Archiv": "Archive",
   // IT-Systeme und Netze
   "IT-Systeme": "IT systems",
-  "Endgeräte": "End devices",
+  "Mobile Endgeräte": "Mobile devices",
   "Hostsysteme": "Host systems",
   "Netze": "Networks",
   "Externe Netzanschlüsse": "External network connections",
   "Interne Netzsegmente": "Internal network segments",
   "WLANs": "Wireless networks",
+  // Renamed by the BSI on 2026-10-01; a study stored before then still holds these.
+  "Faxe": "Fax",
+  "Datenträgerarchiv": "Media archive",
+  "Endgeräte": "End devices",
 };
 
 /** documentation/namespaces/practices.csv - the 20 practices, as "KEY Name". */

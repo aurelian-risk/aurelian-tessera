@@ -6,6 +6,24 @@ All notable changes to Aurelian Tessera++ are documented here. The format is bas
 downloadable single-file build under
 [Releases](https://github.com/aurelian-risk/aurelian-tessera/releases).
 
+## [0.7.2] - 2026-10-08
+
+Measured at the portable build: 475 end-to-end checks, 1 of them for this release.
+
+### Changed
+
+- The bar that moves a workshop's registers sideways is thinner: 4 px at rest and 8 px under
+  the pointer, where it was 6 and 10.
+- **The ruleset as the BSI published it on 1 October.** Three target-object categories carry
+  new names on the same 2, 3 and 15 requirements: *Datenträgerarchiv* is *Archiv*, *Faxe* is
+  *Faxanwendungen*, *Endgeräte* is *Mobile Endgeräte*. They read in English as *Archive*,
+  *Fax applications* and *Mobile devices*. GC.12.1 now leaves a parameter open, 209 in all.
+
+### Fixed
+
+- The study's head grew by 4 px whenever the pointer reached that bar, and the registers'
+  headings below it moved with it. The bar now grows inside a fixed height.
+
 ## [0.7.1] - 2026-09-26
 
 Measured at the portable build: 474 end-to-end checks, 15 of them for this release.

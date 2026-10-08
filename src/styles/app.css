@@ -2359,12 +2359,13 @@ tr.row-revealed > td:first-child { animation: row-arrive 2.4s var(--ease) forwar
 .panel-body[data-hs] > .tbl tbody tr { scroll-margin-top: calc(var(--ph, 0px) + 48px); }
 /* The bar that moves them, in the study's head under the workshop bar. Drawn, not the
    browser's: a native bar is hidden by the desktop until the pointer touches it. */
-.hbar { display: flex; align-items: center; margin: 0 28px; padding: 4px 0; outline: none; }
+/* A fixed height: the track grows inside it, so the head below does not move with it. */
+.hbar { display: flex; align-items: center; height: 14px; margin: 0 28px; outline: none; }
 .hbar[hidden] { display: none; }
-.hbar-track { position: relative; flex: 1; min-width: 0; height: 6px; border-radius: 999px;
+.hbar-track { position: relative; flex: 1; min-width: 0; height: 4px; border-radius: 999px;
   background: var(--bg-hover); cursor: pointer; transition: height 0.12s var(--ease); }
 /* Thin at rest, a size to take hold of once the pointer is on it. */
-.hbar:hover .hbar-track, .hbar:focus-visible .hbar-track, .hbar-track:has(.dragging) { height: 10px; }
+.hbar:hover .hbar-track, .hbar:focus-visible .hbar-track, .hbar-track:has(.dragging) { height: 8px; }
 .hbar:focus-visible .hbar-track { box-shadow: 0 0 0 2px var(--primary); }
 .hbar-thumb { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px;
   background: var(--fg-subtle); cursor: grab; touch-action: none; }
