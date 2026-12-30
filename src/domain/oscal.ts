@@ -79,19 +79,44 @@ const flatten = (props: OscalProp[] | undefined, into: Record<string, string>) =
  *  taxonomy picks them up through the same field-name-is-the-property-name rule as
  *  everything else - `related` and `required` are the two the BSI catalogue uses, and
  *  `required` is what decides whether a requirement can count as implemented at all. */
-const linksByRel = (links: OscalLink[] | undefined, into: Record<string, string>) => {
+const linksByRel = (links: OscalLink[] | undefined, into: Record<string, string>, refOf: Map<string, string>) => {
   for (const l of links ?? []) {
     const rel = (l.rel ?? "").trim();
     if (!rel || !l.href?.startsWith("#")) continue;
-    const id = l.href.slice(1);
+    // A link names the target's id; the reader is shown the reference, as everywhere else.
+    const id = refOf.get(l.href.slice(1)) ?? l.href.slice(1);
     into[rel] = into[rel] ? `${into[rel]}, ${id}` : id;
   }
 };
 
-function readControl(c: OscalControl, path: string[], out: FrameworkItem[]): void {
+/** The identifier a publisher wants cited. OSCAL's `id` only has to be unique: the BSI
+ *  publishes UUIDs there and NIST lower-case slugs, and both put the readable form -
+ *  "KONF.2.9", "AC-1" - in a `label` property. NIST carries a second, zero-padded label
+ *  under a class of its own, so the unclassed one is taken first. */
+const labelOf = (props: OscalProp[] | undefined): string | undefined => {
+  const labels = (props ?? []).filter((p) => p.name === "label" && String(p.value ?? "").trim());
+  const one = labels.find((p) => !p.class) ?? labels[0];
+  return one ? String(one.value).trim() : undefined;
+};
+
+/** Every control's id with the reference it is cited by, so a link can be read before the
+ *  control it points at has been. */
+function referencesOf(cat: OscalCatalog): Map<string, string> {
+  const out = new Map<string, string>();
+  const control = (c: OscalControl) => { out.set(c.id, labelOf(c.props) ?? c.id); c.controls?.forEach(control); };
+  const group = (g: OscalGroup) => { g.controls?.forEach(control); g.groups?.forEach(group); };
+  cat.controls?.forEach(control); cat.groups?.forEach(group);
+  return out;
+}
+
+function readControl(c: OscalControl, path: string[], out: FrameworkItem[], refOf: Map<string, string>): void {
   const props: Record<string, string> = {};
   flatten(c.props, props);
-  linksByRel(c.links, props);
+  // The machine identifier stays available: component definitions, mappings and links
+  // refer to a control by it.
+  const ref = labelOf(c.props) ?? c.id;
+  if (c.id && c.id !== ref) props.id = c.id;
+  linksByRel(c.links, props, refOf);
   const parts = c.parts ?? [];
   const statement = parts.find((p) => p.name === "statement");
   const guidance = parts.find((p) => p.name === "guidance");
@@ -111,8 +136,8 @@ function readControl(c: OscalControl, path: string[], out: FrameworkItem[]): voi
     .map((p) => `${p.id} = ${p.select?.choice?.join(" / ") ?? p.label ?? ""}`.trim());
 
   out.push({
-    ref_id: c.id,
-    title: resolveParams(c.title ?? c.id, c.params),
+    ref_id: ref,
+    title: resolveParams(c.title ?? ref, c.params),
     category: path[path.length - 1] ?? "",
     description: resolveParams([body, extra].filter(Boolean).join("\n\n"), c.params),
     section: path.join(" / "),
@@ -120,14 +145,14 @@ function readControl(c: OscalControl, path: string[], out: FrameworkItem[]): voi
     ...(open.length ? { params: open.join(" · ") } : {}),
   });
 
-  for (const nested of c.controls ?? []) readControl(nested, path, out);
+  for (const nested of c.controls ?? []) readControl(nested, path, out, refOf);
 }
 
-function readGroup(g: OscalGroup, path: string[], out: FrameworkItem[]): void {
-  const label = [g.id, g.title].filter(Boolean).join(" ").trim();
+function readGroup(g: OscalGroup, path: string[], out: FrameworkItem[], refOf: Map<string, string>): void {
+  const label = [labelOf(g.props) ?? g.id, g.title].filter(Boolean).join(" ").trim();
   const next = label ? [...path, label] : path;
-  for (const c of g.controls ?? []) readControl(c, next, out);
-  for (const sub of g.groups ?? []) readGroup(sub, next, out);
+  for (const c of g.controls ?? []) readControl(c, next, out, refOf);
+  for (const sub of g.groups ?? []) readGroup(sub, next, out, refOf);
 }
 
 /** Parse an OSCAL catalog into a framework. Throws on a profile or on JSON that is not
@@ -141,8 +166,9 @@ export function parseOscalCatalog(raw: string, fallbackName: string): Framework 
   if (!cat) throw new Error("no OSCAL catalog in this file");
 
   const items: FrameworkItem[] = [];
-  for (const c of cat.controls ?? []) readControl(c, [], items);
-  for (const g of cat.groups ?? []) readGroup(g, [], items);
+  const refOf = referencesOf(cat);
+  for (const c of cat.controls ?? []) readControl(c, [], items, refOf);
+  for (const g of cat.groups ?? []) readGroup(g, [], items, refOf);
 
   const name = cat.metadata?.title?.trim() || fallbackName || "OSCAL catalog";
   const version = cat.metadata?.version?.trim();
@@ -232,6 +258,9 @@ export function parseOscalComponents(raw: string, fallbackName: string): Framewo
  *  about the two files, not something to hide. */
 export function linkComponents(components: Framework, catalogue: Framework, idProp: string): { linked: Framework; unresolved: string[] } {
   const byId = new Map<string, string>();
+  // One publisher's definitions use the UUID in one file and the label in the next, so a
+  // reference that already is one resolves to itself.
+  const refs = new Set(catalogue.items.map((it) => it.ref_id));
   for (const it of catalogue.items) {
     const key = it.props?.[idProp];
     if (key) byId.set(key.replace(/^_/, ""), it.ref_id);
@@ -241,7 +270,7 @@ export function linkComponents(components: Framework, catalogue: Framework, idPr
     const raw = it.props?.implements;
     if (!raw) return it;
     const out = raw.split(",").map((s) => s.trim()).filter(Boolean).map((id) => {
-      const hit = byId.get(id.replace(/^_/, ""));
+      const hit = byId.get(id.replace(/^_/, "")) ?? (refs.has(id) ? id : undefined);
       if (!hit) { unresolved.push(id); return null; }
       return hit;
     }).filter((x): x is string => !!x);

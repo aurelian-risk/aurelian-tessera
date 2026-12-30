@@ -249,7 +249,7 @@ try {
     ok("the derivation is shown before it is applied", (await m.count()) === 1);
     const txt = await m.innerText();
     ok("...naming the assets it read and what they inherited", /Dial-up access at the legacy stations/.test(txt) && /Networks/.test(txt));
-    ok("...and what the catalogue classifies nowhere", /name no class at all/.test(txt) && /364/.test(txt));
+    ok("...and what the catalogue classifies nowhere", /name no class at all/.test(txt) && /368/.test(txt));
     ok("...recorded and set back rather than left out",
       /recorded and set back until someone says they apply/.test(txt));
   }
@@ -259,11 +259,11 @@ try {
     const sec = section("Requirements");
     const rows = await sec.locator("tbody tr.row-clickable").count();
     const dim = await sec.locator("tbody tr.row-dim").count();
-    // 1000 published requirements plus the one this institution took on out of its own
+    // 1014 published requirements plus the one this institution took on out of its own
     // compliance obligations (STM.2.1.7) - an own requirement is a member of the package,
     // not a note beside it.
-    ok(`the whole ruleset is recorded, plus what the institution added (${rows})`, rows === 1001);
-    ok(`...with what no rule reached set back (${dim} of ${rows})`, dim === 609);
+    ok(`the whole ruleset is recorded, plus what the institution added (${rows})`, rows === 1015);
+    ok(`...with what no rule reached set back (${dim} of ${rows})`, dim === 619);
     // Bringing one in by hand is one press, and the press is what an audit sees: it goes
     // through the change record like any other edit.
     // The filter is a row of menus, not a wall of chips - a register of a thousand rows
@@ -279,8 +279,8 @@ try {
     await page.mouse.click(4, 4);
     await page.waitForTimeout(150);
     ok("every row carries the switch, engaged where the reading reached it",
-      (await sec.locator(".cell-toggle").count()) === 1001
-      && (await sec.locator(".cell-toggle.on").count()) === 392);
+      (await sec.locator(".cell-toggle").count()) === 1015
+      && (await sec.locator(".cell-toggle.on").count()) === 396);
     // A record whose scope was never SET reads as in play - `isSetBack`, every count and
     // the read-only badge all read silence that way. The switch read it as the first
     // option instead, so 24 records of this study stood in their register saying "out of
@@ -299,7 +299,7 @@ try {
     await page.waitForTimeout(500);
     ok("...and one press brings a requirement into scope",
       (await sec.locator("tbody tr.row-dim").count()) === dim - 1
-      && (await sec.locator(".cell-toggle.on").count()) === 393);
+      && (await sec.locator(".cell-toggle.on").count()) === 397);
     // The question the register is read with: which asset put this requirement here.
     // It is a column, and it is empty exactly where the method says it should be.
     ok("the register shows which asset brought a requirement in",
@@ -343,7 +343,7 @@ try {
     ok("a register folds away by its own heading",
       (await sec.locator("tbody tr").count()) === 0 && before > 100);
     ok("...and the head still says how many are in it",
-      /1001/.test(await sec.locator(".panel-head").innerText()));
+      /1015/.test(await sec.locator(".panel-head").innerText()));
     await sec.locator(".panel-fold").click();
     await page.waitForTimeout(300);
     ok("...and comes back with its rows", (await sec.locator("tbody tr").count()) === before);
@@ -1032,7 +1032,7 @@ try {
   }
 
   // Four rules that pass could equally be four rules that fire on nothing - the failure
-  // CLAUDE.md warns about, where a declaration is read by nobody and says so without one
+  // to rule out, where a declaration is read by nobody and says so without one
   // error. So take the answer away from the round that was run and see the finding appear.
   {
     await openWs(WS.UMS, 500);
@@ -1260,7 +1260,7 @@ try {
       // than the viewport. Where the tree collapses to one lane, 0 is the only position
       // there is and the browser clamps for a good reason - that is not this behaviour
       // failing, it is the case being empty, and it has to read differently.
-      // Theirs is `overAfter >= 200`, which holds in their study. Here 1001 requirements
+      // Theirs is `overAfter >= 200`, which holds in their study. Here 1015 requirements
       // collapse to a handful and the tree then fits, so "centred" has no room to mean
       // anything and the clamp branch below is the true case - which their own comment
       // above says has to read differently rather than fail. What is asserted instead holds
@@ -1925,7 +1925,7 @@ try {
 
     await panel.locator(".panel-head .btn.primary").click();
     await page.waitForSelector(".sp-modal", { timeout: 5000 });
-    await page.locator(".sp-modal input").first().fill("M. Westerberg");
+    await page.locator(".sp-modal input").first().fill("J. Example");
     await page.locator(".sp-modal .btn.primary").click();
     await page.waitForTimeout(900);
     const sealed = await panel.locator(".sp-seal").first().innerText().catch(() => "");
@@ -3142,6 +3142,36 @@ try {
   ok(`the page survives ${survived} steps of working in it and navigating away`,
     !blanked && errors.length === errorsBefore,
     blanked || errors.slice(errorsBefore).join(" | "));
+
+  // ── A file written outside the app: no log, a rating left open ─────────────────
+  // Not rated has to read as not rated, and a file that never had a log must not read like
+  // one whose log was tampered with.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+    await p.goto(file);
+    await p.waitForSelector("#root .app", { timeout: 10000 });
+    await p.getByText("Load sample study").click();
+    await p.waitForSelector(".ws-tabs", { timeout: 10000 });
+    await p.locator(".topbar button", { hasText: "Import / Export" }).click();
+    await p.locator(".menu-item", { hasText: "Import data" }).click();
+    await p.locator(".modal-lg textarea").first().fill(JSON.stringify({ kind: "ebios-data", version: 2, studies: [{
+      id: "outside", name: "Written elsewhere", organization: "", scope: "", entities: [
+        { id: "o1", type: "business_asset", values: { name: "Unrated process" } },
+        { id: "o2", type: "business_asset", values: { name: "Weighed process", criticality: 3 } }] }] }));
+    await p.locator(".modal-lg button", { hasText: "Preview pasted" }).click(); await p.waitForTimeout(400);
+    const said = await p.locator(".modal-lg").innerText();
+    ok("a file with no change log is said to have none, without a warning",
+      /carries no change log/.test(said) && !/does not hold up|not accounted for/.test(said) && (await p.locator(".modal-lg .guide.warn").count()) === 0);
+    await p.getByRole("button", { name: /Apply changes/ }).click(); await p.waitForTimeout(500);
+    await p.locator(".topbar button").first().click(); await p.waitForTimeout(300);
+    await p.locator("text=Written elsewhere").first().click(); await p.waitForSelector(".ws-tabs");
+    await p.locator(".ws-tab").first().click(); await p.waitForTimeout(400);
+    const row = (n) => p.locator("table.tbl tbody tr", { hasText: n }).first();
+    ok("an unrated scale is a dash in the register, a rated one its rung", !(await row("Unrated process").locator(".badge .scale").count()) && (await row("Weighed process").locator(".badge .scale").count()) === 1);
+    await ctx.close();
+  }
 } catch (e) {
   errors.push("exception: " + (e?.message ?? String(e)));
 } finally {

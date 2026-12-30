@@ -198,8 +198,11 @@ const scanControl = (c) => {
   for (const n of c.controls ?? []) scanControl(n);
 };
 let requirements = 0;
+// The abbreviation a group is cited by. It was the group's id until the publication of
+// December 2026 made the ids UUIDs; the readable form is the `label` property since.
+const labelOf = (x) => (x.props ?? []).find((p) => p.name === "label")?.value ?? x.id;
 const scanGroup = (g, top) => {
-  const label = [g.id, g.title].filter(Boolean).join(" ").trim();
+  const label = [labelOf(g), g.title].filter(Boolean).join(" ").trim();
   const t = top ?? label;
   if (t) used.practices.add(t);
   for (const c of g.controls ?? []) { requirements++; scanControl(c); countNested(c); }
@@ -300,12 +303,13 @@ const fw = parseOscalCatalog(catalogJson, "Grundschutz++");
 // Each mapping becomes one property per requirement, named after the ruleset it comes
 // from, so the taxonomy picks it up by declaring a field of that name - the same rule as
 // every other property. Unmapped requirements simply carry nothing.
+const MIN_HIT_RATE = 0.8;
 const mapCounts = [];
 for (const m of MAPPINGS) {
   let raw;
   try { raw = await get(m.url); } catch (e) { console.log(`  · ${m.key}: ${e.message}`); continue; }
   let entries = 0, hit = 0;
-  const byTarget = new Map();
+  const byTarget = new Map(), reached = new Set();
   for (const one of JSON.parse(raw)["mapping-collection"]?.mappings ?? []) {
     for (const e of one.maps ?? []) {
       entries++;
@@ -323,11 +327,23 @@ for (const m of MAPPINGS) {
     }
   }
   for (const it of fw.items) {
-    const lines = byTarget.get(it.ref_id);
-    if (!lines?.length) continue;
+    // The mappings name most targets by label and some by id, in one file.
+    const ids = [it.ref_id, it.props?.id].filter((id) => id && byTarget.has(id));
+    const lines = [...new Set(ids.flatMap((id) => byTarget.get(id)))];
+    if (!lines.length) continue;
     hit++;
+    for (const id of ids) reached.add(id);
     it.props = { ...(it.props ?? {}), [m.key]: lines.sort().join(", ") };
   }
+  // How much of the mapping arrives. Joined on the wrong identifier it still produces a
+  // catalogue, one with a tenth of the mappings and nothing to show for it - so a rate that
+  // drops stops the build. What is missing below that is the BSI's own: targets naming
+  // requirements this publication no longer holds.
+  const rate = byTarget.size ? reached.size / byTarget.size : 0;
+  if (rate < MIN_HIT_RATE) {
+    throw new Error(`${m.label}: only ${reached.size} of ${byTarget.size} mapped requirements are found in the catalogue (${Math.round(rate * 100)}%, at least ${MIN_HIT_RATE * 100}% expected). The publisher has probably changed how it identifies them.`);
+  }
+  console.log(`  ✓ ${m.label}: ${reached.size} of ${byTarget.size} targets found, ${(rate * 100).toFixed(1)}%`);
   mapCounts.push(`${m.label}: ${entries} entries → ${hit} requirements`);
   console.log(`  · ${m.label}: ${entries} mapping entries, reaching ${hit} of ${fw.items.length} requirements`);
 }

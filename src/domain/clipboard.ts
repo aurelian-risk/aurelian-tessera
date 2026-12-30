@@ -4,7 +4,7 @@
 // relationships resolved to names). Paste into an LLM chat as grounded context.
 import type { EntityRecord, EntityTypeDef, FieldDef, FieldValue, Study, Taxonomy } from "./types";
 import { t as tr, tParts } from "./i18n";
-import { columnFields, fieldLabel, getType, groupDescription, groupLabel, optionLabel, recordTitle, scaleLabel, scaleMax, typeLabel, typeLabelPlural } from "./taxonomy";
+import { columnFields, fieldLabel, getType, groupDescription, groupLabel, optionLabel, ratingOf, recordTitle, scaleLabel, scaleMax, typeLabel, typeLabelPlural } from "./taxonomy";
 import { shortVersion } from "./vocabulary";
 import { llmContext, quantSeed } from "./llmcontext";
 import { band, type Band } from "./viz";
@@ -183,15 +183,35 @@ const mm = (s: string, n = 46): string => {
   return out.length > n ? out.slice(0, n - 1) + "…" : out;
 };
 
+/** A rating in words, or a dash where nobody has given one. */
+const ratingLabel = (r: EntityRecord, f: FieldDef, t?: EntityTypeDef): string => {
+  const v = ratingOf(r, f);
+  return v === null ? "—" : scaleLabel(f, v, t);
+};
+
+/** The type whose first two scales span the risk matrix. */
+const riskMatrixType = (tax: Taxonomy): EntityTypeDef | undefined =>
+  tax.entityTypes.find((t) => /scenario/i.test(t.key) && !/operational/i.test(t.key) && t.fields.filter((f) => f.type === "scale").length >= 2);
+
+/** Titles of the risks the matrix cannot place because a rating is missing. */
+function unplacedRisks(tax: Taxonomy, study: Study): string[] {
+  const type = riskMatrixType(tax);
+  if (!type) return [];
+  const [xF, yF] = type.fields.filter((f) => f.type === "scale");
+  return study.entities.filter((e) => e.type === type.key
+    && (ratingOf(e, xF) === null || ratingOf(e, yF) === null)).map((e) => recordTitle(type, e));
+}
+
 /** Inline SVG of the likelihood × gravity risk matrix (strategic scenarios), for
  *  embedding in the Markdown report. Returns null if there's no suitable type. */
 export function riskMatrixSvg(tax: Taxonomy, study: Study, opts?: { posFn?: (e: EntityRecord) => { x: number; y: number } }): string | null {
-  const type = tax.entityTypes.find((t) => /scenario/i.test(t.key) && !/operational/i.test(t.key) && t.fields.filter((f) => f.type === "scale").length >= 2);
+  const type = riskMatrixType(tax);
   if (!type) return null;
   const scales = type.fields.filter((f) => f.type === "scale");
   const xF = scales[0], yF = scales[1];
   const xMax = scaleMax(xF), yMax = scaleMax(yF);
-  const items = study.entities.filter((e) => e.type === type.key);
+  // Unrated risks have no place on the board - see RiskMatrix. The report names them below it.
+  const items = study.entities.filter((e) => e.type === type.key && ratingOf(e, xF) !== null && ratingOf(e, yF) !== null);
   if (!items.length) return null;
   const pos = opts?.posFn ?? ((e: EntityRecord) => ({ x: Number(e.values[xF.key]) || 1, y: Number(e.values[yF.key]) || 1 }));
   const at = (x: number, y: number) => items.filter((e) => { const p = pos(e); return p.x === x && p.y === y; });
@@ -257,12 +277,12 @@ function scaleBarsSvg(type: EntityTypeDef, rec: EntityRecord): string | null {
   const p: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif">`];
   p.push(`<rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="12" fill="${HEX.card}" stroke="${HEX.edge}"/>`);
   scales.forEach((f, i) => {
-    const v = Number(rec.values[f.key] ?? 1), max = scaleMax(f), c = barColor(v, max, f.polarity === "positive");
+    const v = ratingOf(rec, f), max = scaleMax(f);
     const cy = PAD + i * rowH + rowH / 2;
     p.push(`<text x="${PAD}" y="${cy + 4}" font-size="11.5" fill="${HEX.muted}">${esc(mm(fieldLabel(f), 24))}</text>`);
     p.push(`<rect x="${PAD + labelW}" y="${cy - 4}" width="${barW}" height="8" rx="4" fill="${HEX.track}"/>`);
-    p.push(`<rect x="${PAD + labelW}" y="${cy - 4}" width="${Math.max(6, barW * v / max).toFixed(1)}" height="8" rx="4" fill="${c}"/>`);
-    p.push(`<text x="${PAD + labelW + barW + 9}" y="${cy + 4}" font-size="11" fill="${HEX.ink}">${esc(mm(scaleLabel(f, v), 16))}</text>`);
+    if (v !== null) p.push(`<rect x="${PAD + labelW}" y="${cy - 4}" width="${Math.max(6, barW * v / max).toFixed(1)}" height="8" rx="4" fill="${barColor(v, max, f.polarity === "positive")}"/>`);
+    p.push(`<text x="${PAD + labelW + barW + 9}" y="${cy + 4}" font-size="11" fill="${HEX.ink}">${esc(mm(ratingLabel(rec, f), 16))}</text>`);
   });
   p.push("</svg>");
   return p.join("");
@@ -282,7 +302,7 @@ function assetHeatmapSection(tax: Taxonomy, study: Study): string | null {
   const max = scaleMax(critF);
   const supportersOf = (id: string): EntityRecord[] => (supp && suppRefF)
     ? study.entities.filter((e) => e.type === supp.key && Array.isArray(e.values[suppRefF.key]) && (e.values[suppRefF.key] as string[]).includes(id)) : [];
-  const tiles = items.map((e) => ({ e, v: Number(e.values[critF.key] ?? 1), sup: supportersOf(e.id) })).sort((a, b) => b.v - a.v);
+  const tiles = items.map((e) => ({ e, v: ratingOf(e, critF), sup: supportersOf(e.id) })).sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
 
   // Expanded tree: each business asset as a criticality-coloured header with its
   // supporting assets listed beneath (mirrors the in-app expanded heatmap tile).
@@ -295,10 +315,10 @@ function assetHeatmapSection(tax: Taxonomy, study: Study): string | null {
   p.push(`<text x="${PAD}" y="${PAD + 11}" font-size="11" font-weight="600" fill="${HEX.muted}">Business assets by criticality - with supporting assets</text>`);
   let y = PAD + 22;
   for (const t of tiles) {
-    const c = barColor(t.v, max, false);
+    const c = t.v === null ? HEX.muted : barColor(t.v, max, false);
     p.push(`<rect x="${PAD}" y="${y}" width="${W - 2 * PAD}" height="${headH}" rx="8" fill="${c}" fill-opacity="0.16" stroke="${c}" stroke-opacity="0.5"/>`);
     p.push(`<text x="${PAD + 12}" y="${y + 19}" font-size="13" font-weight="600" fill="${HEX.ink}">${esc(mm(recordTitle(biz, t.e), 46))}</text>`);
-    const right = `${scaleLabel(critF, t.v)}${supp ? ` · ${t.sup.length} ${t.sup.length === 1 ? typeLabel(supp).toLowerCase() : typeLabelPlural(supp).toLowerCase()}` : ""}`;
+    const right = `${ratingLabel(t.e, critF)}${supp ? ` · ${t.sup.length} ${t.sup.length === 1 ? typeLabel(supp).toLowerCase() : typeLabelPlural(supp).toLowerCase()}` : ""}`;
     p.push(`<text x="${W - PAD - 12}" y="${y + 19}" text-anchor="end" font-size="11" font-weight="600" fill="${c}">${esc(mm(right, 40))}</text>`);
     let sy = y + headH;
     for (const sa of t.sup) {
@@ -315,7 +335,7 @@ function assetHeatmapSection(tax: Taxonomy, study: Study): string | null {
   p.push("</svg>");
 
   const tree = tiles.map((t) => {
-    const headLine = `- **${mm(recordTitle(biz, t.e), 60)}** - ${scaleLabel(critF, t.v)}`;
+    const headLine = `- **${mm(recordTitle(biz, t.e), 60)}** - ${ratingLabel(t.e, critF)}`;
     const kids = t.sup.map((sa) => `  - ${mm(recordTitle(supp!, sa), 60)}${typeF && sa.values[typeF.key] ? ` _(${mm(String(sa.values[typeF.key]), 20)})_` : ""}`);
     return [headLine, ...kids].join("\n");
   }).join("\n");
@@ -430,7 +450,7 @@ function attackFlowSvg(tax: Taxonomy, study: Study): string | null {
 
   interface Node { id: string; title: string; sub: string }
   const sNodes = strat.map((s) => {
-    const lg = [likeF && `L ${scaleLabel(likeF, Number(s.values[likeF.key] ?? 1))}`, gravF && `G ${scaleLabel(gravF, Number(s.values[gravF.key] ?? 1))}`].filter(Boolean).join(" · ");
+    const lg = [likeF && `L ${ratingLabel(s, likeF)}`, gravF && `G ${ratingLabel(s, gravF)}`].filter(Boolean).join(" · ");
     const fe = fearedType ? get(s.values.feared_event) : undefined;
     return { id: s.id, title: recordTitle(stratType, s), sub: lg, originId: String(s.values.risk_origin), fearedId: fe?.id };
   });
@@ -438,7 +458,7 @@ function attackFlowSvg(tax: Taxonomy, study: Study): string | null {
   for (const s of sNodes) {
     if (!s.fearedId) continue;
     const fe = get(s.fearedId); if (!fe || !fearedType || feared.has(s.fearedId)) continue;
-    const sub = [impF && String(fe.values[impF.key] ?? ""), sevF && scaleLabel(sevF, Number(fe.values[sevF.key] ?? 1))].filter(Boolean).join(", ");
+    const sub = [impF && String(fe.values[impF.key] ?? ""), sevF && ratingLabel(fe, sevF)].filter(Boolean).join(", ");
     feared.set(s.fearedId, { id: s.fearedId, title: recordTitle(fearedType, fe), sub });
   }
 
@@ -585,9 +605,13 @@ function treatmentSection(tax: Taxonomy, study: Study): string[] | null {
     const risk = byId.get(t.values[refF.key] as string);
     let shift = " - ";
     if (risk) {
-      const res = residualPos(study, tax, risk, t, xF.key, yF.key);
-      const inh = `${scaleLabel(xF, Number(risk.values[xF.key]) || 1)}·${scaleLabel(yF, Number(risk.values[yF.key]) || 1)}`;
-      shift = `${esc(inh)} → <strong>${esc(scaleLabel(xF, res.x))}·${esc(scaleLabel(yF, res.y))}</strong>`;
+      const inh = `${ratingLabel(risk, xF)}·${ratingLabel(risk, yF)}`;
+      // A residual is a shift FROM the inherent position; without one there is nothing to shift.
+      if (ratingOf(risk, xF) === null || ratingOf(risk, yF) === null) shift = esc(inh);
+      else {
+        const res = residualPos(study, tax, risk, t, xF.key, yF.key);
+        shift = `${esc(inh)} → <strong>${esc(scaleLabel(xF, res.x))}·${esc(scaleLabel(yF, res.y))}</strong>`;
+      }
     }
     tbl += `<tr><td>${risk ? esc(recordTitle(riskType, risk)) : " - "}</td><td>${cell(decF && t.values[decF.key])}</td><td>${cell(ownF && t.values[ownF.key])}</td><td>${cell(ddF && t.values[ddF.key])}</td><td>${cell(stF && t.values[stF.key])}</td><td class="num">${shift}</td></tr>`;
   }
@@ -665,6 +689,8 @@ export function reportMarkdown(tax: Taxonomy, study: Study): string {
     L.push(`<div align="center">${svg}</div>`);
     L.push("");
   }
+  const loose = unplacedRisks(tax, study);
+  if (loose.length) L.push(`_${tr("ui.riskmatrix.not-rated", "Not rated, so not placed:")} ${loose.map((s) => mm(s, 80)).join(" · ")}_\n`);
 
   const flow = attackFlowSvg(tax, study);
   if (flow) {

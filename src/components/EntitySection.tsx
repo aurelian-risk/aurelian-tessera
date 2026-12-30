@@ -143,7 +143,11 @@ function FieldValueView({ field, value, tax, study, type, recordId, onOpen, onTo
       return value ? <span className="badge" title={optionLabel(field, String(value), type)}>{optionLabel(field, String(value), type)}</span> : <span className="hint"> - </span>;
     }
     case "scale": {
-      const v = typeof value === "number" ? value : 1;
+      // Not rated is not the lowest rating. Drawn as step 1, a feared event nobody has judged
+      // yet read "negligible" - and an unset strength read "weak" beside a quantification
+      // that takes it as very strong.
+      if (typeof value !== "number") return <span className="hint">—</span>;
+      const v = value;
       return <ScaleBadge value={v} max={scaleMax(field)} label={scaleLabel(field, v, type)} positive={field.polarity === "positive"} />;
     }
     case "boolean":
@@ -743,11 +747,13 @@ function EntityDetail({ type, record, tax, study, color, onEdit, onDelete, onOpe
       {scaleFields.length > 0 && (
         <div className="d-scales">
           {scaleFields.map((f) => {
-            const v = typeof record.values[f.key] === "number" ? (record.values[f.key] as number) : 1;
+            const v = record.values[f.key];
             return (
               <div className="d-scale-row" key={f.key}>
                 <span className="d-k">{fieldLabel(f, type)}</span>
-                <ScaleBars value={v} max={scaleMax(f)} label={scaleLabel(f, v, type)} positive={f.polarity === "positive"} />
+                {typeof v === "number"
+                  ? <ScaleBars value={v} max={scaleMax(f)} label={scaleLabel(f, v, type)} positive={f.polarity === "positive"} />
+                  : <span className="hint">—</span>}
               </div>
             );
           })}

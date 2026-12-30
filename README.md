@@ -2,7 +2,7 @@
 
 **An ISMS tool for the BSI's Grundschutz++ method - one HTML file, no server, no account, no network.**
 
-Download it, double-click it, work. The complete Anwenderkatalog Grundschutz++ is already inside: all 1000 requirements, the target-object hierarchy, the BSI's mappings to IT-Grundschutz and ISO 27001.
+Download it, double-click it, work. The complete Anwenderkatalog Grundschutz++ is already inside: all 1014 requirements, the target-object hierarchy, the BSI's mappings to IT-Grundschutz and ISO 27001.
 
 [**↓ Download the current build**](https://github.com/aurelian-risk/aurelian-tessera/releases/latest/download/aurelian-tessera.html) - 4 MB, single file, runs in Edge or Chrome straight from disk.
 
@@ -34,7 +34,7 @@ Your data stays in your browser's local storage. Nothing is uploaded, nothing is
 
 **Let the package derive itself.** Categories are widened along the BSI hierarchy, requirements collected, duplicates carried once, ISMS practices added whole. Every requirement records which asset brought it in and through which category - so any asset can be asked what it carries, which is what an auditor will ask. Add another asset, re-run the derivation, and the package grows by exactly what that asset contributed.
 
-**Work the register.** All 1000 requirements are present; the ones your assets pulled in are live, the rest greyed out until you decide they apply. Filter by scope, modal verb or security level. Mark each implemented or not - the method knows no "partly", and a requirement counts as met only if its dependencies are met too. Set priority, owner, due date. Where you can't implement one, record an exception: who authorised it, why, until when.
+**Work the register.** All 1014 requirements are present; the ones your assets pulled in are live, the rest greyed out until you decide they apply. Filter by scope, modal verb or security level. Mark each implemented or not - the method knows no "partly", and a requirement counts as met only if its dependencies are met too. Set priority, owner, due date. Where you can't implement one, record an exception: who authorised it, why, until when.
 
 **Migrate what you already have.** Every requirement names its counterpart in the IT-Grundschutz-Kompendium 2023 and ISO/IEC 27001 Annex A, with how close the correspondence is - the BSI's own mapping. Work already done can be carried across instead of redone.
 
@@ -54,7 +54,7 @@ Measures attach to steps, not to the chain as a whole, and each carries what it 
 
 | | |
 |---|---|
-| Requirements | 1000, with modal verb, security level, effort level, security objectives, threats |
+| Requirements | 1014, with modal verb, security level, effort level, security objectives, threats |
 | Target-object categories | 39, as a hierarchy - 7 roots, 4 levels |
 | Dependencies | 67 edges the catalogue states between its own requirements, plus 210 weaker relations |
 | Mappings | IT-Grundschutz 2023 (1185 entries) and ISO/IEC 27001 Annex A (96), each with correspondence strength |

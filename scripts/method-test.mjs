@@ -35,7 +35,8 @@ const cat = doc.catalog;
 
 const controls = [];
 const walk = (node) => {
-  for (const c of node.controls ?? []) { controls.push(c); walk(c); }
+  // Cited by label; the id is a UUID since the publication of December 2026.
+  for (const c of node.controls ?? []) { controls.push({ ...c, id: (c.props ?? []).find((p) => p.name === "label")?.value ?? c.id }); walk(c); }
   for (const g of node.groups ?? []) walk(g);
 };
 walk(cat);

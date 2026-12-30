@@ -93,7 +93,7 @@ ok("an unknown request falls back too", i18n.resolveLanguage("en", ["fr"]) === "
 // ("English needs no entries, the taxonomy is already English"). It needs no entries. It
 // needs to be NAMED.
 {
-  const asked = (...langs) => { globalThis.navigator = { languages: langs, language: langs[0] }; };
+  const asked = (...langs) => { Object.defineProperty(globalThis, "navigator", { value: { languages: langs, language: langs[0] }, configurable: true }); };
   i18n.clearOverlays();
   const words = { de: { "type.supporting_asset.label": "Zielobjekt" } };
 

@@ -67,7 +67,8 @@ export const CATEGORY_EN: Record<string, string> = {
   "Endgeräte": "End devices",
 };
 
-/** documentation/namespaces/practices.csv - the 20 practices, as "KEY Name". */
+/** documentation/namespaces/practices.csv - the practices, as "KEY Name". RISK is the one
+ *  the BSI split into four in December 2026; it stays for studies that still hold it. */
 export const PRACTICE_EN: Record<string, string> = {
   "GC Governance und Compliance": "GC Governance and compliance",
   "STM Strukturmodellierung": "STM Structural modelling",
@@ -75,6 +76,10 @@ export const PRACTICE_EN: Record<string, string> = {
   "VRB Verbesserung": "VRB Improvement",
   "PERF Monitoring-Evaluation": "PERF Monitoring and evaluation",
   "RISK Risikomanagement": "RISK Risk management",
+  "RRM Rahmenwerk des Risikomanagements": "RRM Risk management framework",
+  "RBU Risikobeurteilung": "RBU Risk assessment",
+  "RBT Risikobehandlung": "RBT Risk treatment",
+  "RUDK Risikoüberwachung, -dokumentation und -kommunikation": "RUDK Risk monitoring, documentation and communication",
   "ASST Informationen und Assets": "ASST Information and assets",
   "PERS Personal": "PERS Personnel",
   "BES Beschaffungsmanagement": "BES Procurement management",

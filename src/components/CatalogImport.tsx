@@ -4,7 +4,7 @@
 // (CSV/TSV/JSON, or pasted) is parsed VERBATIM; the embedding model only *assists*
 // header→field mapping. Imports as requirements OR security measures (user choice).
 import { useMemo, useRef, useState } from "react";
-import { t as tr } from "../domain/i18n";
+import { t as tr, tn } from "../domain/i18n";
 import { createPortal } from "react-dom";
 import type { Study, Taxonomy } from "../domain/types";
 import { catalogTargets } from "../domain/catalog";
@@ -20,6 +20,7 @@ import { looksLikeOscal, parseOscalCatalog } from "../domain/oscal";
 import { isExtractable, extractFileText } from "../domain/docextract";
 import { embed, cosine, isLoaded } from "../domain/embeddings";
 import { useStore } from "../domain/store";
+import { relabelPlan } from "../domain/relabel";
 import { downloadText } from "../domain/clipboard";
 import { Icon, countWhen } from "./ui";
 
@@ -36,6 +37,7 @@ const TEMPLATE = JSON.stringify({ name: "My framework", source: "where the conte
 
 export function CatalogImport({ tax, study, onClose }: { tax: Taxonomy; study: Study; onClose: () => void }) {
   const addEntity = useStore((s) => s.addEntity);
+  const relabelRequirements = useStore((s) => s.relabelRequirements);
   const targets = useMemo(() => catalogTargets(tax), [tax]);
   const [kind, setKind] = useState<"requirement" | "measure">(targets[0]?.kind ?? "requirement");
   const [text, setText] = useState("");
@@ -190,6 +192,10 @@ export function CatalogImport({ tax, study, onClose }: { tax: Taxonomy; study: S
     setMsg(`${vocabMode === "replace" ? "Replaced" : "Extended"} ${vocabPicked.length} `
       + `vocabular${vocabPicked.length === 1 ? "y" : "ies"} from ${fw.name}.`);
   };
+  // Requirements this catalogue knows, standing in the study under its internal identifier.
+  const stale = useMemo(() => (kind === "requirement" && items.length ? relabelPlan(tax, study, [fw]).length : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, tax, study.entities, kind, name, srcLabel]);
   const inStudy = (it: FrameworkItem) => (target ? target.exists(existing, fw, it) : false);
   // selected = parsed, not already in the study, and not un-checked by the user.
   const chosen = items.filter((it, i) => !inStudy(it) && !excluded.has(i));
@@ -197,6 +203,7 @@ export function CatalogImport({ tax, study, onClose }: { tax: Taxonomy; study: S
 
   const doImport = () => {
     if (!target || chosen.length === 0) return;
+    if (stale) relabelRequirements(fw);
     for (const it of chosen) addEntity(target.type.key, target.toValues(fw, it));
     setMsg(`Added ${chosen.length} ${kind}${chosen.length === 1 ? "" : "s"} to the study - the rest stay unselected.`);
     // keep the list visible: added items now re-render as "in study".
@@ -395,6 +402,14 @@ export function CatalogImport({ tax, study, onClose }: { tax: Taxonomy; study: S
                   {vocabMode === "replace" ? "Replace" : "Extend"} {vocabPicked.length || ""} vocabular{vocabPicked.length === 1 ? "y" : "ies"}
                 </button>
               </div>
+            </div>
+          )}
+
+          {stale > 0 && (
+            <div className="guide" style={{ marginTop: 12 }}>
+              {tn("ui.catalogimport.stale", stale, "{0} requirement in the study stands under this catalogue's internal identifier.",
+                "{0} requirements in the study stand under this catalogue's internal identifiers.")}{" "}
+              <button className="btn sm" onClick={() => relabelRequirements(fw)}>{tr("ui.catalogimport.relabel", "Use the readable identifiers")}</button>
             </div>
           )}
 

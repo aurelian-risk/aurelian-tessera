@@ -6,7 +6,7 @@
 import { Fragment, useState } from "react";
 import { t as tr } from "../domain/i18n";
 import type { EntityRecord, EntityTypeDef, Study, Taxonomy } from "../domain/types";
-import { recordTitle, scaleLabel, scaleMax } from "../domain/taxonomy";
+import { ratingOf, recordTitle, scaleLabel, scaleMax } from "../domain/taxonomy";
 import { residualPos } from "../domain/treatment";
 import { badColor } from "../domain/viz";
 import { DEFAULT_CALIBRATION } from "../domain/calibration";
@@ -38,7 +38,12 @@ export function RiskMatrix({ tax, study, type, color }: { tax: Taxonomy; study: 
   }
   const hasResidual = !!treatType && treatOf.size > 0;
 
-  const items = study.entities.filter((e) => e.type === type.key);
+  // A risk without both ratings has no place on the board. It used to be put in the lowest
+  // corner, which says "low and negligible" about something nobody has judged; it is listed
+  // below the grid instead, where it can be opened and rated.
+  const all = study.entities.filter((e) => e.type === type.key);
+  const items = all.filter((e) => ratingOf(e, xF) !== null && ratingOf(e, yF) !== null);
+  const unrated = all.filter((e) => !items.includes(e));
   const inherent = (e: EntityRecord) => ({ x: Number(e.values[xF.key]) || 1, y: Number(e.values[yF.key]) || 1 });
   const residual = (e: EntityRecord) => {
     const t = treatOf.get(e.id);
@@ -102,6 +107,12 @@ export function RiskMatrix({ tax, study, type, color }: { tax: Taxonomy; study: 
         <div />
         {xs.map((x) => <div key={x} className="rm-xlabel">{scaleLabel(xF, x)}</div>)}
       </div>
+      {unrated.length > 0 && (
+        <div className="multi rm-unrated" style={{ marginTop: 10 }}>
+          <span className="hint">{tr("ui.riskmatrix.not-rated", "Not rated, so not placed:")}</span>
+          {unrated.map((e) => <button key={e.id} className="rm-chip" style={{ width: "auto" }} onClick={() => setRec(e)}>{recordTitle(type, e)}</button>)}
+        </div>
+      )}
       {mode === "residual" && (
         <div className="hint" style={{ marginTop: 8 }}>{tr('ui.riskmatrix.residual-position-after-treatment', 'Residual = position after treatment,')} <b>derived</b> {tr('ui.riskmatrix.from-the-decision-how', "from the decision + how well the risk's kill chain is mitigated:")} <b>{tr('ui.riskmatrix.reduce', 'Reduce')}</b> {tr('ui.riskmatrix.lowers-likelihood-by-that', 'lowers likelihood (by that coverage),')} <b>{tr('ui.riskmatrix.share', 'Share')}</b> lowers gravity, <b>{tr('ui.riskmatrix.accept', 'Accept')}</b> keeps it, <b>{tr('ui.riskmatrix.avoid', 'Avoid')}</b> {tr('ui.riskmatrix.removes-it-untreated-risks', 'removes it. Untreated risks stay at inherent. Hover a chip for the shift.')}</div>
       )}

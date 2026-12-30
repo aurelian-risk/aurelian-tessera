@@ -253,12 +253,12 @@ ok("the default is left as this check found it", defField.vocabulary === hadVoca
   });
   ok("a new record starts in the perimeter, not out of it",
     wrong.length === 0, wrong.map((t) => `${t.key}: ${emptyValues(t)[toggleStates(t).field.key]}`).join(", "));
-  // ...and the check would notice: an ordinary enum still takes its first option.
+  // Every other enum is a choice, so a new record has none until somebody makes it.
   const plain = DEFAULT_TAXONOMY.entityTypes.flatMap((t) => (t.fields || [])
     .filter((f) => f.type === "enum" && !f.toggle && f.options?.length)
     .map((f) => [t, f]));
-  ok("...while an ordinary enum keeps its first option",
-    plain.length > 0 && plain.every(([t, f]) => emptyValues(t)[f.key] === f.options[0]),
+  ok("...while an ordinary enum starts unanswered",
+    plain.length > 0 && plain.every(([t, f]) => emptyValues(t)[f.key] === ""),
     `${plain.length} plain enum field(s)`);
 }
 

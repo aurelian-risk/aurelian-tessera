@@ -6,6 +6,37 @@ All notable changes to Aurelian Tessera++ are documented here. The format is bas
 downloadable single-file build under
 [Releases](https://github.com/aurelian-risk/aurelian-tessera/releases).
 
+## [0.7.3] - 2026-12-30
+
+Measured at the portable build: 477 end-to-end checks, 2 of them for this release.
+
+### Changed
+
+- **The ruleset as the BSI published it on 18 December**: 1014 requirements. Risk management
+  is divided into four practices, RRM, RBU, RBT and RUDK; the requirements keep their
+  numbers, so RISK.1.3 is found under RRM. 214 requirements leave a parameter open.
+- A new record carries no rating and no option until somebody gives it one. The form used to
+  start every scale at its second step and every list at its first entry, and saved both.
+  Values recorded that way cannot be told from chosen ones: records created by hand in
+  earlier versions need looking through. The two-state switches still start in play.
+
+### Fixed
+
+- **Requirements are named by their label.** The December publication identifies controls and
+  groups by UUID and carries the readable identifier beside it; earlier ones did not, and the
+  ruleset inside 0.7.2 is not affected. Reference, practice, the mappings
+  from IT-Grundschutz 2023 and ISO/IEC 27001, the dependencies between requirements and the
+  published implementations all read the label now. A study that holds requirements under a
+  UUID, from importing that publication by hand, is brought to the label when it is opened,
+  with an entry in its change record.
+- The mappings reach 334 requirements from IT-Grundschutz 2023 (322 in 0.7.2) and 293 from
+  ISO/IEC 27001 (280). The build stops if fewer than 80 % of the mapped targets are found.
+- A scale nobody has rated reads as a dash in the registers, the detail panel, the heat map
+  and the report instead of as its lowest step, and a risk without both ratings is listed
+  below the risk matrix instead of standing in its lowest corner.
+- A file without a change record is said to have none, instead of being reported as one that
+  does not hold up; its records are entered as imported, each with a date.
+
 ## [0.7.2] - 2026-10-08
 
 Measured at the portable build: 475 end-to-end checks, 1 of them for this release.

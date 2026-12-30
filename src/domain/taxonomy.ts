@@ -45,18 +45,18 @@ export function emptyValues(t: EntityTypeDef): Record<string, FieldValue> {
   const v: Record<string, FieldValue> = {};
   for (const f of t.fields) {
     switch (f.type) {
-      case "scale": v[f.key] = 2; break;
+      // A scale starts unrated and stays absent until somebody rates it. It used to start at
+      // 2, so a form saved untouched recorded a judgement nobody had made.
+      case "scale": break;
       case "number": v[f.key] = 0; break;
       case "boolean": v[f.key] = false; break;
       case "multiref": v[f.key] = []; break;
       case "ref": v[f.key] = null; break;
-      // A NEW RECORD IS IN THE PERIMETER. For an ordinary enum the first option is a fair
-      // default, but a two-state switch reads its FIRST option as "taken out" - so this
-      // created every record outside the analysis, where no count, chart or figure would
-      // ever see it, and nothing said so. The switch defaults to its second state; every
-      // other enum keeps the first.
+      // An enum starts unanswered: its first option used to be filled in, so a form saved
+      // untouched recorded a choice nobody had made. The exception is the two-state switch.
+      // It has no unanswered state, and a new record is in play - the second option.
       case "enum":
-        v[f.key] = (f.toggle && f.options?.length === 2 ? f.options[1] : f.options?.[0]) ?? "";
+        v[f.key] = (f.toggle && f.options?.length === 2 ? f.options[1] : "") ?? "";
         break;
       default: v[f.key] = "";
     }
@@ -141,6 +141,13 @@ export function typeNameOf(tax: Taxonomy, key: string): string {
 
 export function scaleMax(f: FieldDef): number {
   return f.scaleLabels?.length ?? 4;
+}
+
+/** The rating a record carries on a scale, or null where nobody has rated it. The one way
+ *  to ask: `Number(value ?? 1)` turns "not rated" into the lowest rating. */
+export function ratingOf(r: EntityRecord, f: FieldDef | undefined): number | null {
+  const v = f ? r.values[f.key] : null;
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 export function scaleLabel(f: FieldDef, value: number, t?: EntityTypeDef): string {

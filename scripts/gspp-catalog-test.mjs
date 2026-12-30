@@ -53,7 +53,7 @@ if (!target) process.exit(1);
 
 const records = fw.items.map((it) => target.toValues(fw, it));
 
-ok("the whole ruleset becomes requirement records", records.length === 1000, `${records.length}`);
+ok("the whole ruleset becomes requirement records", records.length === 1014, `${records.length}`);
 ok("every record has a title and an identifier",
   records.every((r) => String(r.name ?? "").trim() && String(r.ref_id ?? "").trim()));
 ok("every record keeps its requirement text",
@@ -76,8 +76,8 @@ const METHODOLOGY = ["GC", "STM", "UMS", "VRB", "PERF", "RISK"];
 const practiceOf = (r) => String(r.ref_id ?? "").split(".")[0];
 const method = records.filter((r) => METHODOLOGY.includes(practiceOf(r)));
 const applied = records.filter((r) => !METHODOLOGY.includes(practiceOf(r)));
-ok("the ruleset splits into 99 methodological and 901 applied requirements",
-  method.length === 99 && applied.length === 901, `${method.length} / ${applied.length}`);
+ok("the ruleset splits into 99 methodological and 915 applied requirements",
+  method.length === 99 && applied.length === 915, `${method.length} / ${applied.length}`);
 for (const k of ["confidentiality", "integrity", "availability"]) {
   ok(`every applied requirement carries ${k}`, filled(k, applied) === applied.length,
     `${filled(k, applied)}/${applied.length} - is a field named "${k}" still declared?`);
@@ -124,9 +124,11 @@ ok("every record names the practice it belongs to", filled("praktik") === record
 const praktikOpts = optionsOf("praktik");
 const badPraktik = [...new Set(records.map((r) => r.praktik).filter((v) => v && !praktikOpts.includes(v)))];
 ok("every practice is one the taxonomy declares", badPraktik.length === 0, `not declared: ${badPraktik.join(", ")}`);
-ok("the practice agrees with the identifier prefix",
-  records.every((r) => String(r.praktik ?? "").split(" ")[0] === practiceOf(r)),
-  JSON.stringify(records.find((r) => String(r.praktik ?? "").split(" ")[0] !== practiceOf(r))?.ref_id));
+// RISK is the exception: the BSI split the practice in December 2026 and moved its
+// requirements under the new ones without renumbering them, so RISK.1.3 sits in RRM.
+const HEIRS = { RISK: ["RRM", "RBU", "RBT", "RUDK"] };
+const placed = (r) => { const own = String(r.praktik ?? "").split(" ")[0]; return own === practiceOf(r) || !!HEIRS[practiceOf(r)]?.includes(own); };
+ok("the practice agrees with the identifier prefix", records.every(placed), JSON.stringify(records.find((r) => !placed(r))?.ref_id));
 
 // ── Which target objects a requirement applies to ────────────────────────
 // This is the published half of the modelling step: the BSI states, per requirement, the
@@ -134,8 +136,8 @@ ok("the practice agrees with the identifier prefix",
 // written down. The methodological practices carry none - they hold whatever the
 // institution runs.
 const withCats = records.filter((r) => set(r, "target_object_categories"));
-ok("the target-object categories arrive with the requirements", withCats.length === 636,
-  `${withCats.length}/1000 - is a field named "target_object_categories" still declared?`);
+ok("the target-object categories arrive with the requirements", withCats.length === 646,
+  `${withCats.length}/${records.length} - is a field named "target_object_categories" still declared?`);
 ok("...on applied requirements, not on the methodological ones",
   withCats.every((r) => !METHODOLOGY.includes(practiceOf(r))));
 const declaredCats = DEFAULT_TAXONOMY.entityTypes.find((t) => t.key === "supporting_asset")
@@ -158,7 +160,7 @@ const ids = new Set(records.map((r) => String(r.ref_id)));
 ok("...and every one of them names a requirement of this catalogue",
   depEdges.every((d) => ids.has(d)), `unresolved: ${depEdges.filter((d) => !ids.has(d)).join(", ")}`);
 const relEdges = records.flatMap((r) => String(r.related ?? "").split(",").map((s) => s.trim()).filter(Boolean));
-ok("...and the weaker relation is carried in a field of its own", relEdges.length === 210, `${relEdges.length} related edges`);
+ok("...and the weaker relation is carried in a field of its own", relEdges.length === 242, `${relEdges.length} related edges`);
 const gc21 = records.find((r) => r.ref_id === "GC.2.1");
 ok("...not folded into the binding one", String(gc21?.related ?? "") === "GC.2.2" && !set(gc21, "required"),
   `related=${gc21?.related} required=${gc21?.required}`);
@@ -173,8 +175,10 @@ ok("GC.7.2 depends on the protection need being set, as published",
 // report every published value as new on every single check.
 {
   const changes = planVocabularyUpdate(DEFAULT_TAXONOMY, fw, []);
-  ok("checking against the catalogue this build carries reports nothing",
-    changes.length === 0, changes.map((c) => `${c.fieldKey}: ${c.current.length} -> ${c.merged.length}`).join(", "));
+  // The namespace also defines practices nothing sits in yet (RBU, RUDK), so "in the list
+  // but not in this catalogue" is the publisher's state, not a finding.
+  ok("checking against the catalogue this build carries finds nothing new",
+    changes.every((c) => c.added.length === 0), changes.map((c) => `${c.fieldKey}: ${c.current.length} -> ${c.merged.length}`).join(", "));
 }
 
 // ── The migration path, as the BSI publishes it ──────────────────────────
@@ -195,7 +199,8 @@ ok("GC.7.2 depends on the protection need being set, as published",
     ok("...and states how close each correspondence is, not merely that there is one",
       rels.has("equal-to") && rels.has("subset-of") && rels.size >= 4, [...rels].join(", "));
     const targets = [...new Set(entries.flatMap((e) => (e.targets ?? []).map((t) => t["id-ref"])).filter(Boolean))];
-    const known = new Set(records.map((r) => String(r.ref_id)));
+    // Named by label for the most part, by id for some.
+    const known = new Set(fw.items.flatMap((it) => [it.ref_id, it.props?.id]));
     // The collection maps onto TWO catalogues - the Kernel, which is what a user works
     // to, and the method catalogue. A handful of its targets are therefore requirements
     // this catalogue does not carry. That is the publisher's structure, not a bad join:
@@ -240,7 +245,7 @@ ok("GC.7.2 depends on the protection need being set, as published",
 const groupLabels = [...new Set(fw.items.map((it) => String(it.section ?? "").split(" / ")[0]).filter(Boolean))]
   .filter((g) => !/^EXMP\b/.test(g));
 ok("the practices this build offers are the ones the catalogue is organised by",
-  groupLabels.length === praktikOpts.length && groupLabels.every((g) => praktikOpts.includes(g)),
+  groupLabels.length === 21 && groupLabels.every((g) => praktikOpts.includes(g)),
   `catalogue ${groupLabels.length}, taxonomy ${praktikOpts.length}: ${groupLabels.filter((g) => !praktikOpts.includes(g)).join(", ")}`);
 ok("the target-object categories this build offers cover everything the catalogue applies",
   usedCats.every((c) => declaredCats.includes(c)) && declaredCats.length === 39,
@@ -265,7 +270,8 @@ for (const [k, field] of [["modal_verb", "modal_verb"], ["sec_level", "sec_level
     // measurement with a date on it, and a change here means they moved rather than we broke.
     // 304 on 2026-08-20; 289 on 2026-08-26, when the component definitions were republished.
     // The resolution itself is the assertion below, and it held across the change.
-    ok("the published implementations name 289 requirements between them", refs.length === 289, `${refs.length}`);
+    // 295 on 2026-12-30, some of them named by label.
+    ok("the published implementations name 295 requirements between them", refs.length === 295, `${refs.length}`);
     const known = new Set(records.map((r) => r.ref_id));
     const unknown = [...new Set(refs.filter((r) => !known.has(r)))];
     ok("...and every one of them names a requirement of this catalogue", unknown.length === 0,
@@ -281,8 +287,8 @@ for (const [k, field] of [["modal_verb", "modal_verb"], ["sec_level", "sec_level
 // standard. Read as they stand, those blanks are OSCAL markup in the middle of a sentence.
 {
   const withParams = records.filter((r) => set(r, "params"));
-  // 208 until the catalogue of 2026-09-24, which gave GC.12.1 one.
-  ok("the parameters a requirement leaves open arrive with it", withParams.length === 209,
+  // 208 until the catalogue of 2026-09-24, 209 until that of 2026-12-18.
+  ok("the parameters a requirement leaves open arrive with it", withParams.length === 214,
     `${withParams.length} - does a field declare vocabulary: "@params"?`);
   ok("no requirement text still carries the insert markup",
     records.every((r) => !/\{\{\s*insert/.test(String(r.description ?? ""))),
