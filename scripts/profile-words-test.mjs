@@ -33,9 +33,9 @@ const ok = (name, cond, detail) => {
 
 const typeKeys = new Set(tax.entityTypes.map((t) => t.key));
 const groupKeys = new Set((tax.groups ?? []).map((g) => g.key));
-// The checks THIS PROFILE declares. The ones lint.ts declares are the engine's text and are
-// answered from its own table; an entry for one of those here would be a second translation
-// of the same sentence, drifting from the engine's at the first correction.
+// The checks THIS PROFILE declares - and the engine's own, which a product may reword like
+// any `ui.` word: the engine speaks EBIOS RM's terms, and here the records it speaks about
+// have names of their own. A reworded one has to exist there and has to differ.
 // dependsOn is a single declaration, not a list - hence the flatten rather than a spread.
 const asList = (x) => (Array.isArray(x) ? x : x ? [x] : []);
 const checkIds = new Set([tax.followUps, tax.mustState, tax.dependsOn]
@@ -53,7 +53,7 @@ const stale = keys.filter((k) => {
   const p = k.split(".");
   if (p[0] === "type") return !typeKeys.has(p[1]);
   if (p[0] === "group") return !groupKeys.has(p[1]);
-  if (p[0] === "check") return !checkIds.has(p.slice(1, -1).join("."));
+  if (p[0] === "check") return !checkIds.has(p.slice(1, -1).join(".")) && !(k in (ENGINE_WORDS.de ?? {}));
   if (p[0] === "field" && p.length === 4) return !fieldOf(p[1], p[2]);
   // The shared form names a field key without a type. It is stale when NO type declares
   // that key - a weaker statement than the type-specific form makes, and the most this key
@@ -72,9 +72,9 @@ const shape = keys.filter((k) => !/^(product\.(tagline|documentTitle|credit)|ui\
 ok("every key follows the agreed scheme", shape.length === 0, shape.join(", "));
 
 // An override that says what the engine already says is dead weight that reads as a
-// decision. Every `ui.` key here has to differ from the engine's word for it.
+// decision. Every such key here has to differ from the engine's word for it.
 const engineDe = ENGINE_WORDS.de ?? {};
-const sameAsEngine = keys.filter((k) => k.startsWith("ui.") && engineDe[k] === WORDS_DE[k]);
+const sameAsEngine = keys.filter((k) => /^(ui|check)\./.test(k) && engineDe[k] === WORDS_DE[k]);
 ok("an engine word is overruled only where this method says something else",
   sameAsEngine.length === 0, sameAsEngine.join(", "));
 

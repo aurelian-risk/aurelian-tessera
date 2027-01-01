@@ -14,6 +14,7 @@ export type FieldType =
   | "text"
   | "textarea"
   | "enum"
+  | "multienum" // several options of one vocabulary, stored as a list of them
   | "scale"
   | "number"
   | "boolean"
@@ -34,6 +35,14 @@ export interface FieldDef {
    *  state that is flipped often is one press away instead of an edit. The SECOND option is
    *  the engaged one and is shown as such. */
   toggle?: boolean;
+  /** Asked only while the record is set back, and dropped when it comes back into play: a
+   *  reason for being out of scope says nothing about a record that is in it. */
+  onlySetBack?: boolean;
+  /** Fields that hold the record in play while they say anything, naming them on the
+   *  toggle itself. A measure put on an attack step is in use by that very fact, so
+   *  switching it back would leave the study saying two things at once: the switch is
+   *  refused in that direction and says why. Switching a record IN is never refused. */
+  lockedWhile?: string[];
   /** enum: what to SHOW for each option, positionally. The stored value stays the option.
    *  A published vocabulary is an identifier as much as a word - the engine matches on it,
    *  an auditor checks it against the publisher's list, and translating it would break
@@ -81,6 +90,9 @@ export interface GroupDef {
   description?: string;
   /** CSS color value, e.g. "var(--color-workshop-1)" or "#33aaff". */
   color: string;
+  /** SVG path data of a 24-unit outline, drawn beside the name where the Flow lists the
+   *  groups. */
+  symbol?: string;
 }
 
 export interface Taxonomy {
@@ -260,6 +272,19 @@ export interface Study {
   /** Selects the base-rate column of the calibration: actor classes go after some
    *  sectors far more than others. Free of a value = no sector adjustment. */
   sector?: string;
+  /** Multiplies the base rate: every source with a denominator finds larger organisations
+   *  hit more often, and more strongly than any sector effect. Headcount classes as
+   *  Eurostat counts them; free of a value = medium, which is what the bundled rates
+   *  were derived for. See calibration-sources.md §9.3. */
+  size?: string;
+  /** How fast the organisation acts on an alert - the defender's side of the detection
+   *  race (docs/detection-time-race.md). One of calibration's READINESS; unset reads as
+   *  "Plan on paper". */
+  readiness?: string;
+  /** Threat level from which a stakeholder sits in the danger and in the control zone of
+   *  the ecosystem map. Free of a value = 2.5 and 1; see ecosystem.ts. */
+  threat_danger?: number;
+  threat_control?: number;
   /** The parameters the quantification runs on. Part of the study, so it is exported,
    *  imported and shared with it - no separate file and no separate mechanism.
    *  Absent = the defaults. */
@@ -364,6 +389,8 @@ export interface Bundle {
 export interface Product {
   name: string;
   tagline: string;
+  /** What the example study is about, for the picture of it on the first page. */
+  samplePlace?: "hospital" | "grid";
   /** Accessible name for the logo mark. */
   mark: string;
   /** Which theme a fresh install opens in. Defaults to dark. */
@@ -394,7 +421,7 @@ export interface Product {
   /** Content this product carries that belongs to someone else, and on what terms. Shown
    *  in the application and in every generated document, because attribution that lives
    *  only in a repository file does not travel with the build or with the concept. */
-  attribution?: { title: string; holder: string; licence: string; url?: string; changes?: string }[];
+  attribution?: { title: string; holder: string; licence: string; url?: string; changes?: string; changesDe?: string }[];
   /** What the generated document is called - a security concept, a risk analysis, an
    *  assessment. The method decides the name of its own deliverable. */
   documentTitle?: string;

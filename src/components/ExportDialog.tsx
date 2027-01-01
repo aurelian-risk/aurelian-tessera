@@ -2,7 +2,7 @@
 // One place where an export is decided.
 //
 // It used to be two: a drop-down that asked for format, password and recipients, and a
-// dialog beside it that asked several of the same things again — and two entries,
+// dialog beside it that asked several of the same things again - and two entries,
 // "Portable session" and "Archive", that differed only in whether the document bodies came
 // along. Asking twice is how the two answers drift apart.
 //
@@ -172,7 +172,7 @@ export function ExportDialog({ facts, onClose, onExport }: {
         .replace("{0}", subject);
     }
     return documents && canCarryFiles
-      ? tr("ui.exportdlg.out-archive-with", "{0} plus {1} — one archive that opens anywhere.")
+      ? tr("ui.exportdlg.out-archive-with", "{0} plus {1} - one archive that opens anywhere.")
           .replace("{0}", subject)
           .replace("{1}", `${tn("ui.exportdlg.n-files", facts.withFiles, "{0} document file", "{0} document files")} (${size(facts.docBytes)})`)
       : tr("ui.exportdlg.out-archive-without", "{0} as an archive, without the document files.").replace("{0}", subject);
@@ -218,7 +218,7 @@ export function ExportDialog({ facts, onClose, onExport }: {
           ])}
           <p className="hint seg-note">
             {what === "bundle"
-              ? tr("ui.exportdlg.w-all-note", "The studies, their change logs, the model they are built on and this installation's settings — a session that continues elsewhere. The model travels because records built on one the recipient does not have would be imported and then never shown.")
+              ? tr("ui.exportdlg.w-all-note", "The studies, their change logs, the model they are built on and this installation's settings - a session that continues elsewhere. The model travels because records built on one the recipient does not have would be imported and then never shown.")
               : tr("ui.exportdlg.w-taxonomy-note", "The data model on its own: types, fields and scales, with no study behind them.")}
           </p>
 
@@ -231,7 +231,7 @@ export function ExportDialog({ facts, onClose, onExport }: {
           <p className="hint seg-note">
             {packed
               ? tr("ui.exportdlg.as-archive-note", "A zip: the study as readable JSON, the document files beside it.")
-              : tr("ui.exportdlg.as-text-note", "One text file — small, readable, and diffable in version control.")}
+              : tr("ui.exportdlg.as-text-note", "One text file - small, readable, and diffable in version control.")}
           </p>
           {!packed && (
             <div className="seg-wide seg-minor">
@@ -245,7 +245,7 @@ export function ExportDialog({ facts, onClose, onExport }: {
           {packed && check(documents, setDocuments,
             tr("ui.exportdlg.documents", "Include the document files"),
             facts.withFiles === 0
-              ? tr("ui.exportdlg.no-files", "No reference here has its source file — only documents added since the app began keeping them can travel.")
+              ? tr("ui.exportdlg.no-files", "No reference here has its source file - only documents added since the app began keeping them can travel.")
               : `${tn("ui.exportdlg.n-files", facts.withFiles, "{0} file", "{0} files")} · ${size(facts.docBytes)}`,
             !canCarryFiles)}
 
@@ -288,7 +288,7 @@ export function ExportDialog({ facts, onClose, onExport }: {
             <div className="field" style={{ marginTop: 10 }}>
               <input type="password" value={password} autoFocus autoComplete="new-password"
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={tr("ui.exportdlg.password-hint", "Password — at least 4 characters")} />
+                placeholder={tr("ui.exportdlg.password-hint", "Password - at least 4 characters")} />
               <span className="hint">
                 {tr("ui.exportdlg.password-note", "The password travels the same way the file does. Addressing it to a key avoids that step.")}
               </span>

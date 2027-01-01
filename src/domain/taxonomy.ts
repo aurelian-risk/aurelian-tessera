@@ -5,7 +5,7 @@
 import type {
   EntityRecord, EntityTypeDef, FieldDef, FieldValue, GroupDef, Study, Taxonomy,
 } from "./types";
-import { t as tr, tList as trList } from "./i18n";
+import { t as tr, tList as trList, tn } from "./i18n";
 import { DEFAULT_TAXONOMY, TAXONOMY_SCHEMA_VERSION } from "../profile";
 
 export { DEFAULT_TAXONOMY, TAXONOMY_SCHEMA_VERSION };
@@ -50,12 +50,13 @@ export function emptyValues(t: EntityTypeDef): Record<string, FieldValue> {
       case "scale": break;
       case "number": v[f.key] = 0; break;
       case "boolean": v[f.key] = false; break;
-      case "multiref": v[f.key] = []; break;
+      case "multiref": case "multienum": v[f.key] = []; break;
       case "ref": v[f.key] = null; break;
       // An enum starts unanswered: its first option used to be filled in, so a form saved
       // untouched recorded a choice nobody had made. The exception is the two-state switch.
       // It has no unanswered state, and a new record is in play - the second option.
       case "enum":
+        if (f.onlySetBack) break;      // a new record is in play
         v[f.key] = (f.toggle && f.options?.length === 2 ? f.options[1] : "") ?? "";
         break;
       default: v[f.key] = "";
@@ -64,15 +65,16 @@ export function emptyValues(t: EntityTypeDef): Record<string, FieldValue> {
   return v;
 }
 
-export function validateRecord(t: EntityTypeDef, values: Record<string, FieldValue>): string | null {
-  for (const f of t.fields) {
-    if (!f.required) continue;
+export function missingFields(t: EntityTypeDef, values: Record<string, FieldValue>) {
+  return t.fields.filter(f => {
     const v = values[f.key];
-    const empty =
-      v == null || v === "" || (Array.isArray(v) && v.length === 0);
-    if (empty) return `"${fieldLabel(f)}" is required.`;
-  }
-  return null;
+    return f.required && (v == null || v === "" || (Array.isArray(v) && !v.length));
+  });
+}
+
+export function validateRecord(t: EntityTypeDef, values: Record<string, FieldValue>): string | null {
+  const first = missingFields(t,values)[0];
+  return first ? `"${fieldLabel(first)}" is required.` : null;
 }
 
 // ── What a reader is shown ───────────────────────────────────────────────────
@@ -112,7 +114,7 @@ export const groupDescription = (g: GroupDef): string | undefined =>
 export const fieldLabel = (f: FieldDef, t?: EntityTypeDef): string => fieldLookup(f, t, "label", f.label);
 export const fieldHelp = (f: FieldDef, t?: EntityTypeDef): string | undefined =>
   f.help == null ? undefined : fieldLookup(f, t, "help", f.help);
-/** How a reference reads in a sentence — "affects", "covers". Falls back to the field's
+/** How a reference reads in a sentence - "affects", "covers". Falls back to the field's
  *  own label, which is what every call site did by hand. */
 export const fieldRelation = (f: FieldDef, t?: EntityTypeDef): string =>
   f.relation ? fieldLookup(f, t, "relation", f.relation) : fieldLabel(f, t);
@@ -187,8 +189,8 @@ export function reconcileTaxonomy(tax: Taxonomy): Taxonomy {
       let next = f;
       if (defF?.vocabulary && !f.vocabulary) { next = { ...next, vocabulary: defF.vocabulary }; typeChanged = true; }
       const opts = f.options;
-      if (f.type !== "enum" || !opts) return next;
-      const defOpts = defF?.type === "enum" ? defF.options : undefined;
+      if ((f.type !== "enum" && f.type !== "multienum") || !opts) return next;
+      const defOpts = defF?.type === f.type ? defF.options : undefined;
       // No overlap at all = the user replaced this vocabulary with their own.
       if (!defOpts || !opts.some((o) => defOpts.includes(o))) return next;
       const missing = defOpts.filter((o) => !opts.includes(o));
@@ -253,38 +255,54 @@ function heldBy(d: { lockedWhile?: string[] }, r: EntityRecord): string[] {
 export const inForce = (field: FieldDef, value: unknown): 0 | 1 =>
   String(value ?? "") === field.options?.[0] ? 0 : 1;
 
-export function isSetBack(tax: Taxonomy, r: EntityRecord): boolean {
-  return (tax.dimWhen ?? []).some((d) => d.type === r.type
-    && d.values.includes(String(r.values[d.field] ?? ""))
-    && !heldBy(d, r).length);
+/** The rule for a type: its dimWhen entry, or - for a taxonomy that says it on the switch
+ *  itself - the toggle's first option with the fields that hold the record in play. */
+function dormancyOf(tax: Taxonomy, typeKey: string) {
+  const d = (tax.dimWhen ?? []).find((x) => x.type === typeKey);
+  if (d) return d;
+  const t = getType(tax, typeKey);
+  const f = t && toggleField(t);
+  return f?.options ? { type: typeKey, field: f.key, values: [f.options[0]], lockedWhile: f.lockedWhile } : undefined;
 }
 
-/** Why this record cannot be set back right now, or null. Declared through
- *  dimWhen.lockedWhile: a record whose named field says something is in play by that fact,
- *  and flipping the switch would leave the study saying two things at once.
+export function isSetBack(tax: Taxonomy, r: EntityRecord): boolean {
+  const d = dormancyOf(tax, r.type);
+  return !!d && d.values.includes(String(r.values[d.field] ?? "")) && !heldBy(d, r).length;
+}
+
+/** The same question for a form, which has the type and the values being entered but no
+ *  study: what the switch says, and nothing else. */
+export function isSetBackIn(t: EntityTypeDef, r: EntityRecord): boolean {
+  const f = toggleField(t);
+  return !!f?.options && String(r.values[f.key] ?? "") === f.options[0];
+}
+
+/** Why this record cannot be set back right now, or null. A record whose named field says
+ *  something is in play by that fact, and flipping the switch would leave the study saying
+ *  two things at once.
  *
  *  The message NAMES what holds it. A count alone ("(1)") leaves the reader to go and find
  *  which one, which is the work the message was supposed to save. */
 export function setBackBlocked(tax: Taxonomy, study: Study, r: EntityRecord): string | null {
-  for (const d of tax.dimWhen ?? []) {
-    if (d.type !== r.type || !d.lockedWhile?.length) continue;
-    const t = tax.entityTypes.find((x) => x.key === r.type);
-    for (const key of d.lockedWhile) {
-      const f = t?.fields.find((x) => x.key === key);
-      const held = heldBy({ lockedWhile: [key] }, r);
-      if (!held.length) continue;
-      const named = (f?.type === "ref" || f?.type === "multiref")
-        ? held.map((id) => {
-          const ref = study.entities.find((e) => e.id === id);
-          const rt = ref && getType(tax, ref.type);
-          return ref && rt ? recordTitle(rt, ref) : null;
-        }).filter((x): x is string => !!x)
-        : held;
-      const shown = named.slice(0, 2).join(", ");
-      const rest = named.length - Math.min(2, named.length);
-      const what = shown ? `${shown}${rest > 0 ? ` and ${rest} more` : ""}` : `${held.length}`;
-      return `In use: ${(f?.relation ?? f?.label ?? key).toLowerCase()} ${what}. Take it off there first.`;
-    }
+  const d = dormancyOf(tax, r.type);
+  const t = getType(tax, r.type);
+  for (const key of d?.lockedWhile ?? []) {
+    const f = t?.fields.find((x) => x.key === key);
+    const held = heldBy({ lockedWhile: [key] }, r);
+    if (!held.length) continue;
+    const named = (f?.type === "ref" || f?.type === "multiref")
+      ? held.map((id) => {
+        const ref = study.entities.find((e) => e.id === id);
+        const rt = ref && getType(tax, ref.type);
+        return ref && rt ? recordTitle(rt, ref) : null;
+      }).filter((x): x is string => !!x)
+      : held;
+    const rest = Math.max(0, named.length - 2);
+    const what = named.length
+      ? `${named.slice(0, 2).join(", ")}${rest > 0 ? ` ${tn("ui.taxonomy.and-n-more", rest, "and {0} more", "and {0} more")}` : ""}`
+      : String(held.length);
+    return tr("ui.taxonomy.in-use-here", "In use: {0} {1}. Take it off there first.")
+      .replace("{0}", (f ? fieldRelation(f, t) : key).toLowerCase()).replace("{1}", what);
   }
   return null;
 }
@@ -299,6 +317,19 @@ export function inPlayField(tax: Taxonomy, typeKey: string): { field: FieldDef; 
   const on = field?.options?.[1];
   return field && on ? { field, on } : null;
 }
+
+/** A record's values without what only a set-back record has to say. */
+export function settleScope(t: EntityTypeDef | undefined, values: Record<string, FieldValue>): Record<string, FieldValue> {
+  const stale = t?.fields.filter((f) => f.onlySetBack && f.key in values) ?? [];
+  if (!t || !stale.length || isSetBackIn(t, { id: "", type: t.key, values, createdAt: "", updatedAt: "" })) return values;
+  const out = { ...values };
+  for (const f of stale) delete out[f.key];
+  return out;
+}
+
+/** Several options as one line. */
+export const optionLabels = (f: FieldDef, v: FieldValue, t?: EntityTypeDef): string =>
+  (Array.isArray(v) ? v : []).map((o) => optionLabel(f, o, t)).join(", ");
 
 /** The two-state field a type is switched by, if it declares one. */
 export function toggleField(t: EntityTypeDef): FieldDef | undefined {

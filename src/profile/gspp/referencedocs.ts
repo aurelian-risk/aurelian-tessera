@@ -19,6 +19,8 @@
 // The security concept stays what the report writes. This is a second shape of the same
 // content, offered from the same menu, for a reader who expects those seven names.
 import { documentCredits, documentHtml, registerMarkdown } from "../../domain/clipboard";
+import { unveil, unveilMarkdown, veil, veiled } from "../../domain/reporttext";
+import { parseRichText, type Line } from "../../domain/richtext";
 import { DOC_DE, HEADING_DE, LABEL_DE, TITLE_DE, VALUE_DE } from "./exportterms";
 import type { EntityRecord, Study, Taxonomy } from "../../domain/types";
 import { shortVersion } from "../../domain/vocabulary";
@@ -125,9 +127,25 @@ function inPlay(tax: Taxonomy, study: Study, typeKey: string): EntityRecord[] {
   });
 }
 
+/** A long text on one line, for a table cell: its words without its marks. */
+function onOneLine(text: string): string {
+  const words = (l: Line): string => l.map((x) => (x.t === "text" ? x.v : words(x.c))).join("");
+  return parseRichText(text).map((b) =>
+    (b.t === "p" ? b.lines.map(words).join(" ") : b.items.map((i) => i.map(words).join(" ")).join("; "))).join(" ");
+}
+
 export function referenceDocuments(
   tax: Taxonomy, study: Study,
 ): { filename: string; text: string } | { nothing: string } {
+  const v = veiled(tax, study);
+  const md = compose(v.tax, v.study, "md");
+  return "nothing" in md ? md : { text: unveilMarkdown(md.text), filename: filename(study, "md") };
+}
+
+const filename = (study: Study, ext: string) => `${slug(study.name || "study")}-referenzdokumente.${ext}`;
+
+/** The set as Markdown, from a study whose texts are veiled - see domain/reporttext.ts. */
+function compose(tax: Taxonomy, study: Study, out: "md" | "html"): { text: string } | { nothing: string } {
   const declared = (p: Part) => tax.entityTypes.some((t) => t.key === p.type);
   if (!DOCS.flatMap((d) => d.parts).some(declared)) {
     return { nothing: "this taxonomy declares none of the seven registers" };
@@ -155,7 +173,7 @@ export function referenceDocuments(
 
   const head: string[] = ["| | |", "|---|---|"];
   if (study.organization) head.push(`| ${DOC_DE.institution} | ${study.organization} |`);
-  if (study.scope) head.push(`| ${DOC_DE.domain} | ${study.scope} |`);
+  if (study.scope) head.push(`| ${DOC_DE.domain} | ${veil(onOneLine(unveil(study.scope)))} |`);
   head.push(`| ${DOC_DE.method} | ${tax.name} |`);
   if (tax.vocabularySource) {
     head.push(`| ${DOC_DE.ruleset} | ${tax.vocabularySource.name}${tax.vocabularySource.version ? `, ${DOC_DE.version(shortVersion(tax.vocabularySource.version))}` : ""} |`);
@@ -189,6 +207,7 @@ export function referenceDocuments(
         heading: HEADING_DE[p.type],
         labels: { ...LABEL_DE, name: TITLE_DE[p.type] ?? LABEL_DE.name },
         values: VALUE_DE,
+        long: out,
       }));
     }
   }
@@ -199,7 +218,7 @@ export function referenceDocuments(
   // language, because a licence has to be readable by whoever receives it.
   L.push(...documentCredits(DOC_DE.credits));
 
-  return { filename: `${slug(study.name || "study")}-referenzdokumente.md`, text: L.join("\n").trim() + "\n" };
+  return { text: L.join("\n").trim() + "\n" };
 }
 
 /** The same set as a page, set the way the report is: read in the browser, printed from
@@ -207,10 +226,11 @@ export function referenceDocuments(
 export function referenceDocumentsHtml(
   tax: Taxonomy, study: Study,
 ): { filename: string; text: string } | { nothing: string } {
-  const md = referenceDocuments(tax, study);
+  const v = veiled(tax, study);
+  const md = compose(v.tax, v.study, "html");
   if ("nothing" in md) return md;
   return {
-    filename: md.filename.replace(/\.md$/, ".html"),
+    filename: filename(study, "html"),
     text: documentHtml(md.text, `Referenzdokumente - ${study.name}`, { lang: "de" }),
   };
 }

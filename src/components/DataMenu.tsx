@@ -18,7 +18,7 @@ import { exportDocMeta, exportDocFull } from "../domain/documents";
 import { getModelId } from "../domain/embeddings";
 import { gen } from "../domain/gen";
 import { ImportDialog } from "./ImportDialog";
-import { Icon, useDismissOnEscape } from "./ui";
+import { AnchoredMenu, Icon, useDismissOnEscape } from "./ui";
 
 export function DataMenu({ studyScope, label = "Data" }: { studyScope?: Study; label?: string }) {
   const [open, setOpen] = useState(false);
@@ -127,13 +127,13 @@ export function DataMenu({ studyScope, label = "Data" }: { studyScope?: Study; l
       {facts && (
         <ExportDialog facts={facts} onClose={() => setFacts(null)} onExport={runExport} />
       )}
-      <button className="btn sm" onClick={() => setOpen((o) => !o)}>
+      <button className="btn sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <Icon.download /> {label}
       </button>
       {open && (
         <>
           <div style={{ position: "fixed", inset: 0, zIndex: 40 }} onClick={() => setOpen(false)} />
-          <div className="menu-pop">
+          <AnchoredMenu>
             <button className="menu-item stacked" onClick={() => { setOpen(false); setImporting(true); }}>
               <Icon.upload />
               <span className="mi-text">
@@ -148,7 +148,7 @@ export function DataMenu({ studyScope, label = "Data" }: { studyScope?: Study; l
                 <span className="menu-hint">{tr("ui.datamenu.hint-export", "choose what goes in and who may open it")}</span>
               </span>
             </button>
-          </div>
+          </AnchoredMenu>
         </>
       )}
       {importing && <ImportDialog onClose={() => setImporting(false)} />}

@@ -24,6 +24,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { mkdirSync, readFileSync } from "node:fs";
 import { requireFreshBuild } from "./built.mjs";
+import { SIBLINGS } from "./outside-study.mjs";
+import { STIX_CATALOG } from "./stix-catalog-fixture.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const built = resolve(here, "../dist/index.html");
@@ -103,7 +105,30 @@ try {
   ok("documents nav enabled without a study", await page.locator(".sidebar .nav-item:not(:disabled)", { hasText: "Documents" }).count() > 0);
   await page.locator(".sidebar .nav-item", { hasText: "Documents" }).click();
   await page.waitForTimeout(150);
-  ok("documents import CTA without a study", (await page.locator(".empty", { hasText: "Import a document corpus" }).count()) > 0);
+  // A document names its study. None is started behind the reader's back: not on the first
+  // visit, and not after stepping out of an open study with others standing in the list.
+  {
+    const add = page.locator(".doc-target .btn.primary");
+    const count = async () => { await page.locator(".sidebar .nav-item", { hasText: "Studies" }).click(); await page.waitForTimeout(200); return page.locator(".library-card.clickable").count(); };
+    const toDocs = async () => { await page.locator(".sidebar .nav-item", { hasText: "Documents" }).click(); await page.waitForTimeout(200); };
+    const give = async (name) => { const [fc] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
+      await fc.setFiles({ name, mimeType: "text/plain", buffer: Buffer.from("A line of text.") }); await page.waitForTimeout(500); };
+    ok("with no study yet a document asks for the name of one", (await page.locator(".doc-target select").count()) === 0 && await add.isDisabled());
+    await page.locator(".doc-target input").fill("First study");
+    await give("notes one.txt");
+    ok("...and the study carries that name, not the file's", /First study/i.test(await page.locator(".content").innerText()) && (await page.locator("td .name", { hasText: "notes one.txt" }).count()) === 1);
+    ok("...one study, as asked for", (await count()) === 1);
+    await page.locator(".library-card h3", { hasText: "First study" }).click(); await page.waitForSelector(".ws-tabs");
+    await page.locator(".topbar button", { hasText: "Studies" }).click(); await page.waitForTimeout(200);
+    await toDocs();
+    ok("outside an open study the document goes into the one there is", (await page.locator(".doc-target select option:checked").innerText()) === "First study");
+    await give("notes two.txt");
+    ok("...beside what it already holds", (await page.locator("td .name", { hasText: /notes (one|two)\.txt/ }).count()) === 2);
+    ok("...and no study is added", (await count()) === 1);
+    page.once("dialog", (d) => d.accept());
+    await page.locator(".library-card .danger").first().click(); await page.waitForTimeout(300);
+    await toDocs();
+  }
   await page.locator(".sidebar .nav-item", { hasText: "Studies" }).click();
   await page.waitForTimeout(150);
   await page.getByText("Load sample study").click();
@@ -172,7 +197,11 @@ try {
   ];
   for (const [ws, needle] of wsExpect) {
     await openWs(ws);
+    // This catalogue entry is past page one. Verify it via the real register search.
+    const search = needle === "Mehr-Faktor-Authentifizierung" ? section("Requirements").locator(".tbl-search input") : null;
+    if (search) await search.fill(needle);
     const body = await page.locator(".content").innerText();
+    if (search) await search.fill("");
     ok(`workshop ${ws + 1} (${WS_LABELS[ws]}) → shows "${needle}"`, body.includes(needle));
     await page.screenshot({ path: `${shots}/WS${ws + 1}_${WS_LABELS[ws].replace(/\W+/g, "_")}.png` });
   }
@@ -213,8 +242,8 @@ try {
   // Change history (hash-chained audit trail): editing records who/what + verifies.
   await page.locator(".detail .btn", { hasText: "Edit" }).first().click();
   await page.waitForSelector(".modal-lg");
-  await page.locator('.modal-lg input[placeholder="your name"]').fill("e2e");
-  await page.locator('.modal-lg input[placeholder="why this change"]').fill("audit check");
+  await page.locator('.modal-lg input[placeholder="Your name"]').fill("e2e");
+  await page.locator('.modal-lg input[placeholder="Reason for this change"]').fill("audit check");
   const _hta = page.locator(".modal-lg textarea").first();
   await _hta.fill((await _hta.inputValue()) + " .");
   await page.locator(".modal-lg .btn.primary", { hasText: "Save" }).click();
@@ -249,14 +278,15 @@ try {
     ok("the derivation is shown before it is applied", (await m.count()) === 1);
     const txt = await m.innerText();
     ok("...naming the assets it read and what they inherited", /Dial-up access at the legacy stations/.test(txt) && /Networks/.test(txt));
-    ok("...and what the catalogue classifies nowhere", /name no class at all/.test(txt) && /368/.test(txt));
+    ok("...and what the catalogue classifies nowhere", /requirements have no object class/.test(txt) && /368/.test(txt));
     ok("...recorded and set back rather than left out",
-      /recorded and set back until someone says they apply/.test(txt));
+      /remain out of scope until their applicability is confirmed/.test(txt));
   }
   // The whole ruleset is in the register; what no rule reached is present and dimmed, which
   // is what makes it possible to bring one in by hand (STM.2.1.5).
   {
     const sec = section("Requirements");
+    await sec.locator(".register-pages select").selectOption("-1");
     const rows = await sec.locator("tbody tr.row-clickable").count();
     const dim = await sec.locator("tbody tr.row-dim").count();
     // 1014 published requirements plus the one this institution took on out of its own
@@ -394,6 +424,9 @@ try {
   // expand the attack-scenario row to reveal its embedded kill-chain lane
   await section("Attack scenarios").locator("tbody tr.row-clickable").first().locator(".name").click();
   await page.waitForTimeout(250);
+  ok("the chain reads as a sequence inside the scenario row", (await page.locator(".kc-sequence .kc-step-name").count()) === 4);
+  await page.locator(".kc-toolbar button").last().click();
+  await page.waitForTimeout(200);
   ok("kill-chain tiles inside the scenario row", (await page.locator(".kc-tile").count()) > 5);
   ok("kill-chain steps placed on tiles", (await page.locator(".kc-tile .kc-step").count()) > 0);
   await page.screenshot({ path: `${shots}/KillChain.png` });
@@ -676,7 +709,7 @@ try {
   // this product may live there. Checked while the menu is open - it holds a fixed overlay
   // that swallows every later click, and only using an entry takes it down.
   {
-    const own = page.locator(".menu-item", { hasText: "own requirements to the BSI" });
+    const own = page.locator(".menu-item", { hasText: "own requirements for the BSI" });
     ok("the method's own delivery is offered beside the report", (await own.count()) === 1);
     // The sample carries an own requirement out of a compliance obligation (STM.2.1.7) and
     // none for an asset the catalogue misses (STM.2.1.6). Only .6 names a delivery, so the
@@ -692,11 +725,9 @@ try {
     ok("the reference documents are offered beside the report", (await refs.count()) === 1);
     ok("...enabled, because this study fills them", !(await refs.first().isDisabled()));
     ok("...as a page to read and print", /new tab/.test(await refs.first().innerText()));
-    // Not a document: the file an institution submits, in the publisher's own format. The
-    // hint carries the reason while the entry is disabled, so the LABEL is what has to say
-    // that this is a sending rather than something to read.
-    ok("...and the delivery is labelled as a sending, not as a document",
-      /Send own requirements to the BSI/.test(await own.first().innerText()));
+    // The local export prepares the file for submission by the institution.
+    ok("the menu describes a local export for the BSI",
+      /Export own requirements for the BSI/.test(await own.first().innerText()));
   }
   const [report] = await Promise.all([
     page.context().waitForEvent("page"),
@@ -789,6 +820,9 @@ try {
       const t = document.querySelector("table.dense");
       return t.getBoundingClientRect().width / document.querySelector(".report").clientWidth;
     })) > 0.8);
+  // The report's contents column is not theirs: laid out with it, the set stood in 248px.
+  ok("...on a sheet of its own, as wide as paper", (await refPage.evaluate(() =>
+    document.querySelector(".report").getBoundingClientRect().width)) > 700);
   // A set whose parts are called A.0 to A.6 must not be numbered a second time on top.
   ok("...numbered once, by the names the set already carries",
     !/^\s*\d+\s+A\.\d/m.test(refText)
@@ -953,6 +987,7 @@ try {
   // the data, so a reference is offered only because the derivation filled it in.
   {
     const req = section("Requirements");
+    await req.getByRole("button", { name: "More filters", exact: true }).click();
     const menu = req.locator(".facet-menu").filter({ has: page.locator(".facet-btn", { hasText: "Applies to assets" }) }).first();
     ok("the requirements table offers the asset a requirement applies to", (await menu.count()) === 1);
     await menu.locator(".facet-btn").click();
@@ -1206,389 +1241,34 @@ try {
       `${yamlBlocks.length} yaml blocks, ${copied.length} chars`);
   }
 
-  // Flow (event-flow swimlane)
+  // Flow: the six steps side by side, and one record's direct relationships at a time. The
+  // ways through it have tests of their own (npm run test:flow); this is the round trip.
   await page.locator(".ws-tab", { hasText: "Flow" }).click();
   await page.waitForTimeout(300);
-  ok("flow lanes present", await page.locator(".flow-lane").count() > 5);
-  ok("flow nodes present", await page.locator(".flow-node").count() > 5);
-  // The register at rest, which is not what the ceiling upstream holds clear: that one is
-  // about the FLOWN tree. The header row is 34px and the mask over it fades out at 60, so a
-  // lane body starting at 42 puts its first row inside the fade before anything is scrolled
-  // - 24 boxes here, 12 in Aurelian Lite's own study, all of them reading as already
-  // sliding away under the heading. Asserted at rest only: scrolling carries rows under the
-  // headings on purpose.
+  ok("the Flow opens on the method's six steps", (await page.locator(".ff-columns > section").count()) === 6);
+  ok("...with their records", (await page.locator(".ff-entry").count()) > 40);
   {
-    const rest = await page.evaluate(() => {
-      const sc = document.querySelector(".flow-scroll"), sr = sc.getBoundingClientRect();
-      const mask = document.querySelector(".flow-topmask");
-      const maskB = mask ? mask.getBoundingClientRect().bottom - sr.top : 0;
-      const tops = [...document.querySelectorAll(".lane-body [data-nk]")]
-        .map((c) => c.getBoundingClientRect().top - sr.top);
-      return { scrolled: sc.scrollTop, maskB: Math.round(maskB),
-        inside: tops.filter((t) => t >= 0 && t < maskB).length, first: Math.round(Math.min(...tops)) };
-    });
-    console.log(`   at rest the first row sits at ${rest.first}px, the header mask ends at ${rest.maskB}px`);
-    ok("the flow opens unscrolled, so this is the resting state", rest.scrolled === 0);
-    ok("...and no box begins inside the mask over the headings", rest.inside === 0, String(rest.inside));
+    const register = page.locator(".ff-set", { hasText: "Requirements" }).first();
+    ok("a register of a thousand opens folded, with its number",
+      (await register.locator(".ff-entry").count()) === 0 && /\b1\d{3}\b/.test(await register.innerText()), (await register.innerText()).slice(0, 60));
+    await page.locator(".ff-tools button").click();
+    ok("everything can be folded", (await page.locator(".ff-entry").count()) === 0);
+    await page.locator(".ff-tools button").click();
+    ok("...and opened, the long register staying as it was", (await page.locator(".ff-entry").count()) > 40 && (await register.locator(".ff-entry").count()) === 0);
+    const card = page.locator(".ff-entry", { hasText: "Control system (SCADA)" }).first();
+    await card.click();
+    const focus = page.locator(".ff-card h2");
+    ok("an entry opens in focus", (await focus.innerText()) === "Control system (SCADA)");
+    ok("...with every requirement that applies to it, in a list that scrolls", await page.locator(".ff-group", { hasText: "Requirements" }).first()
+      .evaluate((g) => g.querySelectorAll("button").length > 50 && g.getBoundingClientRect().height < 500));
+    await page.locator(".ff-group button", { hasText: "Grid control" }).first().click();
+    ok("a direct relationship moves the focus", (await focus.innerText()) === "Grid control");
+    await page.locator(".ff-back").click();
+    ok("back restores the previous focus", (await focus.innerText()) === "Control system (SCADA)");
+    await page.screenshot({ path: `${shots}/FlowFocus.png` });
+    await page.locator(".ff-back").click();
+    ok("...and the board after that", await page.locator(".ff-board").isVisible());
   }
-  await page.screenshot({ path: `${shots}/Flow.png` });
-  // Where the reader is scrolled to survives a selecting click - the FIRST one too. The
-  // lanes narrow for a few frames while the tree is laid out, and a browser clamps the
-  // scroll to what fits in that moment and leaves it there; restoring once lands inside
-  // that window. The tree still overflows afterwards, so snapping to the left does not
-  // reveal it whole - it only moves the reader off the node they just clicked.
-  {
-    const sc = page.locator(".flow-scroll");
-    const over = await sc.evaluate((el) => el.scrollWidth - el.clientWidth);
-    if (over > 200) {
-      await sc.evaluate((el) => { el.scrollLeft = 200; });
-      await page.waitForTimeout(200);
-      // A node the reader can SEE from there. Clicking one that is off-screen is a
-      // different case: the browser scrolls it into view, and rightly so.
-      const visible = await page.evaluate(() => {
-        const el = document.querySelector(".flow-scroll");
-        const r = el.getBoundingClientRect();
-        const n = [...document.querySelectorAll(".flow-node")]
-          .filter((x) => { const b = x.getBoundingClientRect(); return b.left >= r.left && b.right <= r.right; }).pop();
-        return n ? n.getAttribute("data-nk") : null;
-      });
-      ok("a node is visible from a scrolled position", !!visible);
-      await page.locator(`[data-nk="${visible}"]`).click();
-      await page.waitForTimeout(900);
-      const overAfter = await sc.evaluate((el) => el.scrollWidth - el.clientWidth);
-      // The assertion is only about something if the selection leaves the lanes wider
-      // than the viewport. Where the tree collapses to one lane, 0 is the only position
-      // there is and the browser clamps for a good reason - that is not this behaviour
-      // failing, it is the case being empty, and it has to read differently.
-      // Theirs is `overAfter >= 200`, which holds in their study. Here 1015 requirements
-      // collapse to a handful and the tree then fits, so "centred" has no room to mean
-      // anything and the clamp branch below is the true case - which their own comment
-      // above says has to read differently rather than fail. What is asserted instead holds
-      // in both: the selection NARROWED the sheet, so a tree was actually laid out.
-      console.log(`   sheet: ${over}px of overflow before the selection, ${overAfter}px after`);
-      ok("...and the selection narrowed the sheet, so a tree was laid out", overAfter < over);
-      // THE CLICKED CARD LANDS IN THE MIDDLE, and the reader's own scroll is not what is
-      // preserved. Carrying that offset across the re-render is what this view kept
-      // breaking on - it had to be remembered (a wheel scroll was missed), restored against
-      // a sheet that changes width, and agreed with by a tree placed with transforms, which
-      // do not move the scrollable area. The view is scrolled to the card instead.
-      const where = await page.evaluate((k) => {
-        const sc = document.querySelector(".flow-scroll"), c = document.querySelector(`[data-nk="${k}"]`);
-        if (!c) return null;
-        const r = c.getBoundingClientRect(), sr = sc.getBoundingClientRect();
-        const heads = [...document.querySelectorAll(".lane-header[data-lane]")];
-        const hb = heads.length ? Math.max(...heads.map((h) => h.getBoundingClientRect().bottom)) - sr.top : 0;
-        const maxX = sc.scrollWidth - sc.clientWidth;
-        return { dx: Math.round((r.left + r.right) / 2 - (sr.left + sr.right) / 2),
-                 dy: Math.round((r.top + r.bottom) / 2 - (sr.top + sr.bottom) / 2),
-                 // At a clamp there is nothing left to scroll, so "centred" cannot be asked for.
-                 // "As far as the scroll can reach" is not exact: the sheet's width settles
-                 // over a few frames, so the browser's clamp lands near the limit rather
-                 // than on it. Near enough to the end counts as having reached it.
-                 klemmt: sc.scrollLeft <= 1 || sc.scrollLeft >= maxX - 100 || maxX < 100,
-                 underHead: Math.round(hb - (r.top - sr.top)),
-                 visible: r.top - sr.top >= 0 && r.bottom - sr.top <= sc.clientHeight };
-      }, visible);
-      console.log(`   clicked card: ${where.dx}px / ${where.dy}px off centre, ${where.underHead}px under the headings, visible=${where.visible}, at a clamp=${where.klemmt}`);
-      ok("...the clicked card is clear of the lane headings", where.underHead <= 0);
-      ok("...and fully in view", where.visible);
-      ok("...and centred, as far as the scroll can reach", where.klemmt || Math.abs(where.dx) <= 80);
-      ok("...vertically on the middle", Math.abs(where.dy) <= 60);
-      await page.keyboard.press("Escape");        // leave highlight mode for what follows
-      await page.waitForTimeout(400);
-    }
-    await page.locator(".flow-node").filter({ hasText: "Loss of network control" }).first().click({ force: true });
-    await page.waitForTimeout(600);
-  }
-  ok("flow highlights path (dims others)", await page.locator(".flow-node.ef-dimmed, .flow-node.ef-orphan").count() > 0);
-  ok("flow lane headers fly with their columns", await page.locator(".lane-header.ef-lane-flown").count() > 0);
-  ok("flow docks info panel under the flow", await page.locator(".detail-dock .info-panel .ip-title").count() > 0);
-  ok("ribbon paths drawn", await page.locator(".ribbons path").evaluateAll((ps) => ps.some((p) => (p.getAttribute("d") || "").length > 5)));
-  await page.screenshot({ path: `${shots}/FlowPath.png` });
-  // multi-select: add another node on the same chain → narrows scope
-  await page.locator(".flow-node").filter({ hasText: "Organised cybercrime" }).first().click({ force: true });
-  await page.waitForTimeout(400);
-  ok("multi-select keeps ≥2 selected", await page.locator(".flow-node.selected").count() >= 2);
-  await page.keyboard.press("Escape"); // Escape clears the selection
-  await page.waitForTimeout(200);
-  // Zoom back to 1:1 and to the top left, so a step that follows starts where it expects to.
-  const resetFlowView = async () => {
-    const btn = page.locator(".flow-main button", { hasText: /^\d+%$/ });
-    if (await btn.count()) { await btn.first().click(); await page.waitForTimeout(400); }
-    await page.evaluate(() => {
-      const sc = document.querySelector(".flow-scroll");
-      if (sc) { sc.scrollLeft = 0; sc.scrollTop = 0; }
-    });
-    await page.waitForTimeout(150);
-  };
-
-  // The wheel zooms and the background pans - a dense flow is read by pulling back, not by
-  // scrolling a 2400px sheet. CSS `zoom` was chosen over a transform because it is the one
-  // that lets the scroller reach what was pushed out of view (measured: both axes follow).
-  {
-    const state = () => page.evaluate(() => {
-      const sc = document.querySelector(".flow-scroll"), lanes = document.querySelector(".flow-lanes");
-      return { zoom: +getComputedStyle(lanes).zoom, w: sc.scrollWidth, h: sc.scrollHeight,
-               left: Math.round(sc.scrollLeft), top: Math.round(sc.scrollTop) };
-    });
-    const box = await page.locator(".flow-scroll").boundingBox();
-    const a = await state();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(120); }
-    const b2 = await state();
-    ok("the wheel zooms the flow out", b2.zoom < a.zoom, `${a.zoom} → ${b2.zoom}`);
-    ok("...and the sheet follows on both axes", b2.w < a.w && b2.h < a.h, `${a.w}x${a.h} → ${b2.w}x${b2.h}`);
-    for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(120); }
-    const c2 = await state();
-    ok("...and back in", Math.abs(c2.zoom - a.zoom) < 0.01, `${c2.zoom}`);
-    // A selection must aim ONCE. The tree is placed against the viewport the dock will
-    // leave behind, not the one it is measured in, and the observer that corrects for the
-    // dock's growth waits for it to settle: without either, every moving card was given
-    // nine targets in 309ms and one of them travelled 186px after the flight had landed -
-    // boxes snapping about while the reader watches. Counted here at the source, by
-    // recording every transform this view writes.
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(300);
-    // A card in the UPPER THIRD of the view. Two rules meet here and only one of them is
-    // under test: a card that would be hidden is deliberately pulled into sight, because
-    // the dock takes the lower 40% of the viewport as it opens. Clicking a card down there
-    // asserts against that rule instead of against the anchor - measured at 91 and 105px of
-    // perfectly correct movement. A card near the top is still in view after the dock opens,
-    // so what is left to see is whether the anchor holds.
-    // From a known view. The step before this one scrolls to the card it clicked, and on a
-    // sheet 62000px tall "the top third" is then somewhere inside the requirements register
-    // - seven cards that connect to one measure or to nothing, where their own study offers
-    // scenarios and assets. resetFlowView is their helper for exactly this, and its comment
-    // says why: so a step that follows starts where it expects to.
-    await resetFlowView();
-    const candidates = await page.evaluate(() => {
-      const sc = document.querySelector(".flow-scroll");
-      const r = sc.getBoundingClientRect();
-      return [...document.querySelectorAll("[data-nk]")].filter((c) => {
-        const b = c.getBoundingClientRect();
-        return b.top > r.top + 20 && b.bottom < r.top + r.height * 0.33
-          && b.left > r.left && b.right < r.right;
-      }).map((c) => c.dataset.nk);
-    });
-    // ...and one that actually has a network. The first visible card was a node with no
-    // connections: one card flew, no ribbons, and the check measured an empty scene.
-    let aimAt = null;
-    // Four is enough where the top third of the sheet is scenarios and assets. Here it is
-    // the requirements register, a thousand rows of cards that connect to one measure or to
-    // nothing, so the search has to look further before it finds a net. The bar is the same.
-    for (const k of candidates.slice(0, 14)) {
-      await page.locator(`[data-nk="${k}"]`).click({ force: true });
-      await page.waitForTimeout(700);
-      const flown = await page.locator("[data-nk].ef-floating").count();
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(400);
-      if (flown >= 5) { aimAt = k; break; }
-    }
-    await page.evaluate(() => {
-      window.__aim = [];
-      window.__aimObs = new MutationObserver((ms) => {
-        for (const m of ms) {
-          const el = m.target;
-          if (el.dataset && el.dataset.nk) window.__aim.push({ k: el.dataset.nk, tr: el.style.transform || "" });
-        }
-      });
-      window.__aimObs.observe(document.querySelector(".flow-lanes"),
-        { attributes: true, attributeFilter: ["style"], subtree: true });
-    });
-    // Said out loud: without it, a run where nothing suitable was in view would skip every
-    // assertion below and still report a clean suite.
-    ok("the flow has a connected card near the top to click", !!aimAt);
-    if (aimAt) {
-      const topOf = () => page.evaluate((k) => {
-        const c = document.querySelector(`[data-nk="${k}"]`), sc = document.querySelector(".flow-scroll");
-        return c && sc ? c.getBoundingClientRect().top - sc.getBoundingClientRect().top : null;
-      }, aimAt);
-      const beforeTop = await topOf();
-      // Watch the whole tree, frame by frame: it must fly ONCE. Placing it against an
-      // offset the scroll had not reached yet sent every card out to one side and brought
-      // them back a few frames later - a round trip, and the reader sees both halves.
-      await page.evaluate(() => {
-        window.__trip = [];
-        const t = () => {
-          // Against the LANES, not the scroller: the view is scrolled to the card on
-          // purpose, and measuring across that scroll turns an intended move into a
-          // phantom round trip.
-          const lanes = document.querySelector(".flow-lanes");
-          const xs = [...document.querySelectorAll("[data-nk].ef-floating")]
-            .map((c) => c.getBoundingClientRect().left - lanes.getBoundingClientRect().left);
-          if (xs.length) window.__trip.push(Math.min(...xs));
-          window.__tripRaf = requestAnimationFrame(t);
-        };
-        t();
-      });
-      await page.locator(`[data-nk="${aimAt}"]`).click({ force: true });
-      await page.waitForTimeout(2200);
-      const trip = await page.evaluate(() => { cancelAnimationFrame(window.__tripRaf); return window.__trip; });
-      if (trip.length) {
-        const fin = trip[trip.length - 1];
-        const overshoot = Math.max(0, ...trip.map((x) => x - fin));
-        console.log(`   the tree settled at ${Math.round(fin)}px, furthest past that ${Math.round(overshoot)}px`);
-        ok("the tree flies once, it does not go out and come back", overshoot <= 40);
-      }
-      const afterTop = await topOf();
-      // The card MOVES now, and on purpose: the view is scrolled to it so that it lands in
-      // the middle. Where it ends up is asserted above - centred, in view, clear of the
-      // headings - so all that is left to say here is how far it travelled, for the record.
-      console.log(`   the clicked card travelled ${Math.abs((afterTop ?? 0) - (beforeTop ?? 0)).toFixed(0)}px to its place`);
-      const aim = await page.evaluate(() => {
-        window.__aimObs.disconnect();
-        const per = new Map();
-        for (const a of window.__aim) {
-          if (!a.tr) continue;
-          if (!per.has(a.k)) per.set(a.k, []);
-          const v = per.get(a.k);
-          if (v[v.length - 1] !== a.tr) v.push(a.tr);
-        }
-        const y = (t) => Number((t.match(/translate\([^,]+,\s*(-?[\d.]+)px/) || [])[1] ?? 0);
-        let worstCount = 0, worstMove = 0;
-        for (const v of per.values()) {
-          worstCount = Math.max(worstCount, v.length);
-          if (v.length > 1) worstMove = Math.max(worstMove, Math.abs(y(v[v.length - 1]) - y(v[0])));
-        }
-        return { cards: per.size, worstCount, worstMove: Math.round(worstMove) };
-      });
-      console.log(`   ${aim.cards} cards placed, at most ${aim.worstCount} targets each, largest re-aim ${aim.worstMove}px`);
-      ok("a selection aims the tree once, not once per frame of the opening dock", aim.worstCount <= 2);
-      ok("...and what is left to correct is a few pixels, not a jump", aim.worstMove <= 20);
-    }
-
-    // The ribbons and the cards have to move as one PER FRAME, not just once the zoom has
-    // settled. They are drawn from measured rectangles every frame while the cards are laid
-    // out by the browser, so a zoom read from the wrong side of the repaint puts the two in
-    // different scales for as long as the change takes to land: measured at 228px of drift
-    // mid-zoom, back to nothing afterwards - lines that hang and then jump. Sampled here
-    // frame by frame, as the distance from each ribbon END to the nearest card.
-    //
-    // Two nodes are picked first: an Escape above left highlight mode, and with no selection
-    // there are no ribbons and nothing flown - the first run of this check passed on an
-    // empty scene, which is why the scene itself is asserted below.
-    // The first two cards of the sheet in their study are connected scenarios. Here the
-    // sheet opens on the practices and the requirements register, and the first two connect
-    // to nothing - which is the empty scene their own assertion below was written to catch,
-    // so the pair is chosen by name rather than by position.
-    await page.locator(".flow-node").filter({ hasText: "Grid control" }).first().click({ force: true });
-    await page.waitForTimeout(500);
-    await page.locator(".flow-node").filter({ hasText: "Loss of network control" }).first().click({ force: true });
-    await page.waitForTimeout(900);
-    await page.evaluate(() => {
-      window.__sync = { worst: 0, frames: 0, flown: 0, paths: 0 };
-      const svg = document.querySelector(".ribbons");
-      const tick = () => {
-        const paths = [...document.querySelectorAll(".ribbons path")].filter((x) => x.getAttribute("d"));
-        const cards = [...document.querySelectorAll("[data-nk]")].map((c) => c.getBoundingClientRect());
-        const ctm = svg?.getScreenCTM();
-        if (ctm && cards.length) {
-          const pt = svg.createSVGPoint();
-          for (const pa of paths) {
-            const len = pa.getTotalLength(); if (!len) continue;
-            for (const t of [0, 1]) {
-              const q = pa.getPointAtLength(t * len);
-              pt.x = q.x; pt.y = q.y;
-              const s = pt.matrixTransform(ctm);
-              let d = Infinity;
-              for (const c of cards) d = Math.min(d, Math.hypot(
-                Math.max(c.left - s.x, 0, s.x - c.right), Math.max(c.top - s.y, 0, s.y - c.bottom)));
-              window.__sync.worst = Math.max(window.__sync.worst, d);
-            }
-          }
-        }
-        window.__sync.frames++;
-        window.__sync.paths = Math.max(window.__sync.paths, paths.length);
-        window.__sync.flown = Math.max(window.__sync.flown, document.querySelectorAll(".ef-floating").length);
-        window.__syncRaf = requestAnimationFrame(tick);
-      };
-      tick();
-    });
-    for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(90); }
-    await page.waitForTimeout(400);
-    const sync = await page.evaluate(() => { cancelAnimationFrame(window.__syncRaf); return window.__sync; });
-    console.log(`   ${sync.paths} ribbons, ${sync.flown} flown, worst ${Math.round(sync.worst)}px over ${sync.frames} frames`);
-    ok("the scene under test has ribbons and flown cards", sync.paths > 0 && sync.flown > 0);
-    ok("ribbons stay on their cards throughout a zoom, not only after it", sync.worst <= 6);
-    // Correct positions are not enough if getting them costs the frame. This is its OWN
-    // pass: the sampling above walks 51 ribbons and 46 rectangles every frame and would be
-    // measuring itself - it reported 4 slow frames where a clean run had none.
-    //
-    // And from a known starting point: zooming on top of whatever the checks above left
-    // behind measures a different sheet each run, and a budget compared against a moving
-    // scene is not a measurement.
-    await resetFlowView();
-    await page.evaluate(() => {
-      window.__fr = []; let last = performance.now();
-      const t = () => { const n = performance.now(); window.__fr.push(n - last); last = n;
-                        window.__frRaf = requestAnimationFrame(t); };
-      window.__frRaf = requestAnimationFrame(t);
-    });
-    for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, i < 2 ? -120 : 120); await page.waitForTimeout(110); }
-    await page.waitForTimeout(300);
-    const fr = (await page.evaluate(() => { cancelAnimationFrame(window.__frRaf); return window.__fr; }))
-      .slice(2).sort((a, b) => a - b);
-    const slow = fr.filter((d) => d > 32).length;
-    console.log(`   frame times while zooming: p50 ${fr[Math.floor(fr.length / 2)]?.toFixed(1)}ms, p95 ${fr[Math.floor(fr.length * 0.95)]?.toFixed(1)}ms, ${slow} over 32ms of ${fr.length}`);
-    ok("...and the zoom keeps its frames, so the view does not judder", slow <= 3);
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(300);
-    // Dragging the ground pans. The start point has to BE ground: a press on a card is a
-    // click on that card by design, which is what made the first version of this check fail.
-    const ground = await page.evaluate(() => {
-      const sc = document.querySelector(".flow-scroll");
-      const r = sc.getBoundingClientRect();
-      for (let y = r.bottom - 30; y > r.top + 40; y -= 20) {
-        for (let x = r.right - 40; x > r.left + 40; x -= 40) {
-          const el = document.elementFromPoint(x, y);
-          if (el && sc.contains(el) && !el.closest("[data-nk], .lane-header, button")) return { x, y };
-        }
-      }
-      return null;
-    });
-    ok("the flow has ground to drag on", !!ground, JSON.stringify(ground));
-    if (ground) {
-      // Read the position immediately before the drag. Taking it from further up compares
-      // against a scroll the selection and the Escape in between have already moved.
-      const p0 = await state();
-      await page.mouse.move(ground.x, ground.y);
-      await page.mouse.down();
-      await page.mouse.move(ground.x - 160, ground.y - 60, { steps: 6 });
-      await page.mouse.up();
-      await page.waitForTimeout(250);
-      const d2 = await state();
-      if (d2.left <= p0.left) console.log(`   left ${p0.left} → ${d2.left}`);
-      ok("dragging the background pans the flow", d2.left > p0.left);
-    }
-    // Back to a plain view. What follows clicks nodes by name, and a node the zoom or the
-    // pan has pushed out of sight is clicked at coordinates nobody can see: this suite once
-    // stopped at check 111 with a thirty-second timeout waiting for a button that only
-    // appears once something is selected.
-    await resetFlowView();
-  }
-
-  ok("Escape clears the flow selection", (await page.locator(".flow-node.selected").count()) === 0);
-  await page.locator(".flow-node").filter({ hasText: "Organised cybercrime" }).first().click({ force: true });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${shots}/FlowNarrow.png` });
-  // Robustness: a non-scenario node still shows connections + free multi-select.
-  // A business process is used here, not a target object. CanvasView builds its chains
-  // from a strategic-scenario root by following out-edges and in-edges SEPARATELY
-  // (src/components/CanvasView.tsx, the generic branch that runs when the taxonomy is not
-  // EBIOS's). A target object is reached only across a change of direction - a step points
-  // at it, and it points at the process - so it lands in no chain and draws no ribbon.
-  // That is an engine limitation, not a property of this sample; it is not asserted here.
-  await page.getByText(/^Clear \(/).click({ force: true });
-  await page.waitForTimeout(200);
-  await page.locator(".flow-node").filter({ hasText: "Grid control" }).first().click({ force: true });
-  await page.waitForTimeout(300);
-  ok("non-scenario node shows ribbons", await page.locator(".ribbons path").evaluateAll((ps) => ps.some((p) => (p.getAttribute("d") || "").length > 5)));
-  // The second node has to share a chain with the first - selecting one that shares none
-  // empties the intersection, which the view reads as "start again".
-  await page.locator(".flow-node").filter({ hasText: "Offline backup" }).first().click({ force: true });
-  await page.waitForTimeout(200);
-  ok("free multi-select works", await page.locator(".flow-node.selected").count() >= 2);
-  await page.screenshot({ path: `${shots}/FlowOrphan.png` });
 
   // Graph - focus / ego-network (a centred node + its direct neighbours)
   await page.locator(".ws-tab", { hasText: "Graph" }).click();
@@ -2419,7 +2099,7 @@ try {
     const shortShown = await p.locator(".ws-steps .ws-tab .t-short").first().evaluate((e) => getComputedStyle(e).display !== "none");
     const fullHidden = await p.locator(".ws-steps .ws-tab .t-title").first().evaluate((e) => getComputedStyle(e).display === "none");
     ok("...and on a narrow window the steps keep their number and shorten their name", shortShown && fullHidden);
-    ok("...still in one row", (await p.locator("nav.ws-tabs").evaluate((n) => n.getBoundingClientRect().height)) < 70);
+    ok("...still in one row", (await p.locator("nav.ws-tabs .ws-steps").evaluate((n) => n.getBoundingClientRect().height)) < 70);
     await p.setViewportSize({ width: 1440, height: 900 });
 
     // Tables: a column head orders, a column can be put away, and only the catalogue
@@ -2990,82 +2670,6 @@ try {
 
 
 
-  // ── the flight, while the dock is still opening ─────────────────────────────
-  //
-  // Clicking a card flies its whole ego net into a tree, a 0.55s transition. The detail
-  // dock opens on the same click and animates max-height 0 → 40vh over 0.32s, so the
-  // scroller the flight is aimed at keeps shrinking underneath it. Aiming at the live
-  // height made every card take eleven corrections, spread over 155.5px - the first half
-  // of the flight spent chasing. Counted here rather than looked at: the eye reads that as
-  // "the cards jump", which does not say what to change.
-  {
-    // As with the block below: by here the navigation checks have left the page somewhere
-    // that is not the app. Reloading brings it back with the study still open.
-    await page.goto(file);
-    await page.waitForTimeout(900);
-    await page.locator("button, a").filter({ hasText: /^Flow$/ }).first().click();
-    await page.waitForTimeout(1400);
-    await page.evaluate(() => {
-      window.__fw = [];
-      const t0 = performance.now();
-      window.__fo = new MutationObserver((ms) => {
-        for (const m of ms) {
-          const el = m.target;
-          if (!el.dataset?.nk || !el.style?.transform) continue;
-          window.__fw.push({ k: el.dataset.nk, at: performance.now() - t0, tr: el.style.transform });
-        }
-      });
-      window.__fo.observe(document.querySelector(".flow-lanes"),
-        { attributes: true, attributeFilter: ["style"], subtree: true });
-    });
-    await page.locator(".flow-node").filter({ hasText: /Grid control/ }).first().click();
-    await page.waitForTimeout(2200);
-    const f = await page.evaluate(() => {
-      window.__fo.disconnect();
-      const by = new Map();
-      for (const e of window.__fw) { if (!by.has(e.k)) by.set(e.k, []); by.get(e.k).push(e); }
-      let targets = 0, spread = 0;
-      for (const [, list] of by) {
-        // The initial placement is one target; every later DISTINCT one is a correction,
-        // and corrections are what the running transition has to chase.
-        const ys = list.map((e) => parseFloat(/,\s*(-?[\d.]+)px/.exec(e.tr)?.[1] ?? "0"));
-        const d = [];
-        for (const y of ys) if (!d.length || Math.abs(d[d.length - 1] - y) > 0.5) d.push(y);
-        const corr = d.slice(1);
-        if (!corr.length) continue;
-        targets = Math.max(targets, corr.length);
-        spread = Math.max(spread, Math.max(...corr) - Math.min(...corr));
-      }
-      return { cards: by.size, flown: document.querySelectorAll(".ef-floating").length,
-        targets, spread: Math.round(spread * 10) / 10 };
-    });
-    ok("clicking a card flies its whole ego net", f.flown > 20 && f.cards === f.flown,
-      `${f.cards} written / ${f.flown} flying`);
-    ok("...aimed once, not re-aimed at every frame of the dock opening", f.targets <= 3,
-      `${f.targets} corrections`);
-    ok("...so nothing is chasing a target that moves", f.spread < 20, `${f.spread}px`);
-    // A transform does not enlarge the scroll area, so an offset that pushes a card past the
-    // top of the content puts it where no scrolling reaches - there is nothing above zero.
-    // Each card is placed in the scroller's own content coordinates, transform included;
-    // four of 28 used to sit above it, the worst by 207px.
-    const reach = await page.evaluate(() => {
-      const sc = document.querySelector(".flow-scroll");
-      let out = 0, worst = 0;
-      for (const c of document.querySelectorAll(".ef-floating")) {
-        const m = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(c.style.transform);
-        if (!m) continue;
-        const x = c.offsetLeft + parseFloat(m[1]), y = c.offsetTop + parseFloat(m[2]);
-        const over = Math.max(-x, -y, x + c.offsetWidth - sc.scrollWidth,
-          y + c.offsetHeight - sc.scrollHeight);
-        if (over > 1) { out++; worst = Math.max(worst, over); }
-      }
-      return { out, worst: Math.round(worst) };
-    });
-    ok("...and every card it flew can still be scrolled to",
-      reach.out === 0, `${reach.out} out of reach, worst by ${reach.worst}px`);
-  }
-
-
   // ── the attack-path sheet, on a study bigger than the sample ────────────────
   //
   // The sample draws thirteen boxes and says nothing about what happens at ninety. Two
@@ -3113,7 +2717,7 @@ try {
     await page.waitForTimeout(300);
     await page.locator(".topbar .brand, .topbar a, .topbar button").first().click().catch(() => {});
     await page.waitForTimeout(500);
-    await page.locator(".card.clickable", { hasText: "Grown study" }).first().click();
+    await page.locator(".card.clickable h3", { hasText: "Grown study" }).first().click();
     await page.waitForTimeout(700);
     await page.locator("button, a").filter({ hasText: /Risk Consideration/ }).first().click();
     await page.waitForSelector(".ap-toolbar", { timeout: 15000 });
@@ -3170,6 +2774,75 @@ try {
     await p.locator(".ws-tab").first().click(); await p.waitForTimeout(400);
     const row = (n) => p.locator("table.tbl tbody tr", { hasText: n }).first();
     ok("an unrated scale is a dash in the register, a rated one its rung", !(await row("Unrated process").locator(".badge .scale").count()) && (await row("Weighed process").locator(".badge .scale").count()) === 1);
+    await ctx.close();
+  }
+  // ── Taken from Aurelian Lite, 2026-12: one attack with several damages, the response to
+  // an alert, controls from STIX as a ruleset, the first page, a reason out of scope ──────
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "en-US" });
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => errors.push("2026-12: " + e.message));
+    await p.goto(file); await p.waitForSelector(".sample-path");
+    const first = await p.locator(".sample-path").innerText();
+    ok("the first page tells this product's example, not the parent's", /Riverbend/.test(first) && /telecontrol/.test(first) && !/hospital|patient/i.test(first));
+    await p.locator(".path-modes button").nth(1).click();
+    ok("...and what stands against each step", /released per assignment/.test(await p.locator(".sample-path").innerText()));
+    await p.getByText("Load sample study").click(); await p.waitForSelector(".ws-tabs");
+    const ws = async (i) => { await p.locator(".ws-steps .ws-tab").nth(i).click(); await p.waitForTimeout(400); };
+    const row = (n) => p.locator("table.tbl tbody tr.row-clickable", { hasText: n }).first();
+    const paste = async (text) => { await p.getByRole("button", { name: /Import \/ Export/ }).click(); await p.getByText("Import data…").click();
+      await p.locator(".modal-lg textarea").first().fill(text); await p.getByText("Preview pasted →").click(); };
+
+    // The response to an alert decides what a detective measure is worth, and it is set here.
+    await ws(3);
+    const ring = () => p.locator(".panel", { has: p.locator("h3", { hasText: "Chain defence" }) }).first().innerText().then((x) => Number(/(\d+)\s*%/.exec(x)[1]));
+    const before = await ring();
+    await p.locator(".readiness-pick").selectOption("24x7 response with authority to contain"); await p.waitForTimeout(900);
+    const after = await ring();
+    ok("a faster response to an alert stops more attempts", after > before + 5, `${before}% to ${after}%`);
+    await p.locator(".readiness-pick").selectOption("");
+
+    // A reason, asked for only where a record is out of scope.
+    await ws(2);
+    const src = row("State actor");
+    await src.locator(".name").click(); await p.locator(".detail-row .btn", { hasText: "Edit" }).first().click(); await p.waitForSelector(".modal-lg .form-grid");
+    ok("a record in scope is not asked why it is out of it", (await p.locator(".modal-lg .field", { hasText: "Reason out of scope" }).count()) === 0);
+    await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+
+    // Two scenarios that are one attack. This method has neither objectives nor stakeholders.
+    await paste(SIBLINGS.split("\n").filter((l) => !/type: (target_objective|stakeholder),/.test(l)).join("\n").replace(/ target_objective: fs-to, stakeholder: fs-sh,/g, ""));
+    await p.waitForSelector(".idiff-summary"); await p.getByRole("button", { name: /Apply changes/ }).click(); await p.waitForTimeout(500);
+    await p.locator(".topbar button").first().click(); await p.waitForTimeout(300);
+    ok("a study stands as a card with its counts", /1\s*Threat scenario|2\s*Threat scenarios/.test((await p.locator(".library-card", { hasText: "one attack twice" }).innerText()).replace(/\n/g, " ")));
+    await p.locator(".library-card h3", { hasText: "one attack twice" }).click(); await p.waitForSelector(".ws-tabs");
+    await ws(2);
+    ok("scenarios with the same beginning are offered to be joined", /begin with the same 2 steps/.test(await p.locator(".merge-row").innerText()));
+    await p.locator(".merge-row .btn").click(); await p.waitForSelector(".merge-dlg"); await p.waitForTimeout(400);
+    const dlg = await p.locator(".merge-dlg").innerText();
+    ok("...with the consequences laid out", /Order data disclosed/.test(dlg) && /Bottling line stands still/.test(dlg) && /Nothing is deleted/.test(dlg));
+    await p.locator(".merge-dlg .btn.primary").click(); await p.waitForTimeout(500);
+    ok("...and not again once joined", (await p.locator(".merge-row").count()) === 0);
+    await p.locator(".ap-chip", { hasText: "Steal the orders" }).click(); await p.waitForSelector(".ap-graph");
+    ok("the path is one chain that ends in two damages", (await p.locator(".ap-node.step").count()) === 4 && (await p.locator(".ap-node.damage").count()) === 2);
+    await p.locator(".ap-graph").scrollIntoViewIfNeeded(); await p.screenshot({ path: `${shots}/DamagePaths.png` });
+    const out = row("Encrypted order server");
+    ok("the joined scenario is out of scope, not deleted", /out of scope/.test(await out.innerText()));
+    await out.locator(".name").click(); await p.locator(".detail-row .btn", { hasText: "Edit" }).first().click(); await p.waitForSelector(".modal-lg .form-grid");
+    await p.locator(".modal-lg .field", { hasText: "Reason out of scope" }).locator("select").selectOption("rejected");
+    await p.locator(".modal-lg-foot .btn.primary", { hasText: "Save" }).click(); await p.waitForTimeout(400);
+    ok("a reason stands beside the switch of a record out of scope", /out of scope\s+rejected/.test(await out.innerText()));
+    ok("the one risk left carries the impact of the worst damage", /existential/.test(await row("Theft of order data").innerText()));
+
+    // Controls published only as STIX, read as requirements.
+    await paste(STIX_CATALOG); await p.waitForSelector(".stix-columns");
+    await p.locator(".stix-row-type", { hasText: "course-of-action" }).click(); await p.waitForTimeout(200);
+    await p.locator(".stix-col").nth(1).locator(".stix-reading button", { hasText: "Catalogue" }).click(); await p.waitForTimeout(200);
+    for (const n of ["Detect jamming", "Close the debug port"]) await p.locator(".stix-col").nth(1).locator(".stix-row", { hasText: n }).locator("input[type=checkbox]").first().check();
+    await p.getByRole("button", { name: /^Landing/ }).click(); await p.waitForSelector(".stix-catalog");
+    await p.getByRole("button", { name: /Review import/ }).click(); await p.waitForSelector(".idiff-summary");
+    await p.getByRole("button", { name: /Apply changes/ }).click(); await p.waitForTimeout(500);
+    await ws(1);
+    ok("controls from STIX land as requirements, out of scope until taken up", /out of scope/.test(await row("Detect jamming").innerText()) && (await p.locator("table.tbl tbody tr", { hasText: "Close the debug port" }).count()) === 1);
     await ctx.close();
   }
 } catch (e) {

@@ -27,7 +27,7 @@ import { Icon } from "./ui";
 type Mode = "merge" | "replace";
 
 const short = (v: FieldValue): string => {
-  if (v == null || v === "") return "—";
+  if (v == null || v === "") return " - ";
   if (Array.isArray(v)) return `${v.length} link${v.length === 1 ? "" : "s"}`;
   const s = String(v);
   return s.length > 30 ? s.slice(0, 30) + "…" : s;
@@ -73,7 +73,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     }
     rememberKey(k.kid, k.name || "the sender", k.jwk, new Date().toISOString());
     setMatchOk(true);
-    setMatchMsg(`Match. The seal was made by this key${k.name ? ` (${k.name})` : ""}, and it is now named here — the seal reads as verified.`);
+    setMatchMsg(`Match. The seal was made by this key${k.name ? ` (${k.name})` : ""}, and it is now named here - the seal reads as verified.`);
   };
 
   /** What an archive brought with it, held until the import is confirmed. Null for a
@@ -184,7 +184,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const previewDemo = () => {
     if (!active) return;
     void preview({ kind: "ebios-data", version: 2, studies: [demoRevision(active)] },
-      "Demo: a colleague's revision of this study — a couple of entities changed, one added, one removed. Nothing is applied until you confirm.");
+      "Demo: a colleague's revision of this study - a couple of entities changed, one added, one removed. Nothing is applied until you confirm.");
   };
 
   const apply = async () => {
@@ -313,13 +313,13 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                       <span className="sp-dot" />
                       {/* Three states, named. Which one this is decides what the reader
                           should do next, so it is said rather than implied by a colour. */}
-                      {st === "broken" ? <><strong>{tr('ui.import.not-verified', 'Not verified')}</strong> — this file&apos;s seal does not check out</>
-                        : st === "verified" ? <><strong>{tr('ui.import.verified', 'Verified')}</strong> — sealed by <strong>{known!.name}</strong>{tr('ui.import.a-key-you-have', ', a key you have vouched for')}</>
+                      {st === "broken" ? <><strong>{tr('ui.import.not-verified', 'Not verified')}</strong> - this file&apos;s seal does not check out</>
+                        : st === "verified" ? <><strong>{tr('ui.import.verified', 'Verified')}</strong> - sealed by <strong>{known!.name}</strong>{tr('ui.import.a-key-you-have', ', a key you have vouched for')}</>
                         : <><strong>{tr('ui.import.signature-valid-sender-unconfirmed', 'Signature valid, sender unconfirmed')}</strong> {tr('ui.import.the-seal-is-intact', '— the seal is intact, but this key is not one you have named')}</>}
                       <span className="mono sp-kid">{top.seal.kid}</span>
                     </div>
                     <div className="meta">
-                      as “{top.editor || "—"}” on {new Date(top.ts).toLocaleString()}
+                      as “{top.editor || " - "}” on {new Date(top.ts).toLocaleString()}
                       {top.verdict.payload ? ` · covers ${top.verdict.payload.seq} of ${(a.verdict.chainBroken ? "?" : (a.seals[0]?.verdict.payload?.seq ?? 0) + top.verdict.changesSince)} log entries` : ""}
                       {top.verdict.changesSince > 0 ? ` · ${top.verdict.changesSince} recorded after it` : ""}
                       {top.verdict.coversCurrentState === true ? " · records unchanged since" : ""}
@@ -348,13 +348,13 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 <details className="guide warn idiff-untracked" style={{ marginBottom: 10 }}>
                   <summary>
                     <strong>{a.untracked.length} of {a.records} record{a.records === 1 ? "" : "s"}</strong> are
-                    not accounted for by the log — no seal covers {a.untracked.length === 1 ? "it" : "them"}
+                    not accounted for by the log - no seal covers {a.untracked.length === 1 ? "it" : "them"}
                   </summary>
                   <div className="idiff-untracked-list">{a.untracked.join(" · ")}</div>
                 </details>
               )}
               <div className={"guide " + (a.verdict.ok || !a.logged ? "" : "warn")} style={{ marginBottom: 12 }}>
-                <strong>{a.name}</strong> — {!a.logged
+                <strong>{a.name}</strong> - {!a.logged
                   ? tr("ui.import.no-log", "This file carries no change log; it was written outside the app. Its records are recorded as imported.")
                   : a.verdict.ok
                   ? <>{tr('ui.import.the-file-s-own', "the file's own change log is")} <strong>{tr('ui.import.complete-and-matches-its', 'complete and matches its data')}</strong>.</>

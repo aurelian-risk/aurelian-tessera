@@ -88,10 +88,11 @@ export function HScrollGroup({ children, barSlot }: { children: ReactNode; barSl
   }, [setPos]);
 
   /** A control reached by the keyboard is brought into the part of the table in view - the
-   *  body cannot scroll itself there. */
+   *  body cannot scroll itself there. A row takes the focus itself when it is opened or
+   *  arrived at, and spans the table: no part of it is out of view. */
   const onFocus = useCallback((e: FocusEvent) => {
     const body = e.currentTarget as HTMLElement, t = e.target as HTMLElement;
-    if (!spanRef.current || t.closest(".detail-row")) return;
+    if (!spanRef.current || t.matches("tr") || t.closest(".detail-row")) return;
     const view = body.getBoundingClientRect(), r = t.getBoundingClientRect();
     if (r.right > view.right) setPos(pos.current + r.right - view.right + 16);
     else if (r.left < view.left) setPos(pos.current - (view.left - r.left + 16));

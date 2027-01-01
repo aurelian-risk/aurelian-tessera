@@ -4,7 +4,7 @@
 // tile to expand a tree of the supporting assets that depend on it; any node
 // opens the underlying entity. Deterministic, generic.
 import { useMemo, useState } from "react";
-import { t as tr } from "../domain/i18n";
+import { t as tr, tn } from "../domain/i18n";
 import type { EntityRecord, EntityTypeDef, Study, Taxonomy } from "../domain/types";
 import { getType, ratingOf, recordTitle, scaleLabel, scaleMax, typeLabel, typeLabelPlural } from "../domain/taxonomy";
 import { badColor } from "../domain/viz";
@@ -66,8 +66,8 @@ export function AssetHeatmap({ tax, study, businessType, supportingType, color }
                   <button className="ah-open" title={`Open ${businessType.label.toLowerCase()}`} onClick={(ev) => { ev.stopPropagation(); setRec(e); }}><Icon.edit /></button>
                 </div>
                 <div className="ah-meta">
-                  <span className="ah-crit" style={{ color: c }}>{v === null ? "—" : scaleLabel(critF, v)}</span>
-                  {canExpand && <span className="ah-sup" title={`${suppLabel(supporters.length)} depend on this asset`}>{suppLabel(supporters.length)}</span>}
+                  <span className="ah-crit" style={{ color: c }}>{v === null ? " - " : scaleLabel(critF, v)}</span>
+                  {canExpand && <span className="ah-sup" title={tn("ui.assetheatmap.depend-on-this", supporters.length, "{0} depends on this asset", "{0} depend on this asset").replace("{0}", suppLabel(supporters.length))}>{suppLabel(supporters.length)}</span>}
                 </div>
                 {isOpen && (
                   <div className="ah-tree">

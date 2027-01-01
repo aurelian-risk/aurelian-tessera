@@ -88,11 +88,12 @@ export function Dial({ value, onChange, dflt, lo, hi, step, kind, log = false, n
 }
 
 /** A row: what is being set on the left, the dial on the right. */
-export function DialRow({ name, hint, ...rest }: { name: string; hint?: string } & Omit<Parameters<typeof Dial>[0], "name">) {
+export function DialRow({ name, hint, onRemove, ...rest }: { name: string; hint?: string; onRemove?: () => void } & Omit<Parameters<typeof Dial>[0], "name">) {
   return (
     <div className="dial-row">
       <span className="dial-k">{name}{hint && <em>{hint}</em>}</span>
       <Dial name={name} {...rest} />
+      {onRemove && <button type="button" className="btn ghost sm cal-drop" onClick={onRemove} title="Remove this row" aria-label={`Remove ${name}`}>×</button>}
     </div>
   );
 }

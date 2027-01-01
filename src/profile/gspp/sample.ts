@@ -23,7 +23,7 @@ import { GRUNDSCHUTZ_PP } from "./catalog.generated";
 import { GSPP_COMPONENTS } from "./components.generated";
 import { VOCABULARY } from "./vocabulary.generated";
 import { getLanguage } from "../../domain/i18n";
-import { germanizeEntities, germanizeLog, germanizeStudy } from "./sample.de";
+import { SAMPLE_DE, germanizeEntities, germanizeLog, germanizeStudy } from "./sample.de";
 
 function uid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -49,6 +49,7 @@ const categoriesOf = (props: Record<string, string> | undefined): string[] =>
   (props?.target_object_categories ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
 export function makeSampleStudy(): Study {
+  const de = getLanguage() === "de";
   const ts = new Date().toISOString();
   const entities: EntityRecord[] = [];
   const add = (type: string, values: Record<string, FieldValue>): string => {
@@ -189,12 +190,13 @@ export function makeSampleStudy(): Study {
       for (const item of GRUNDSCHUTZ_PP.items) {
         const hit = categoriesOf(item.props).find((c) => cats.has(c));
         if (!hit) continue;
-        put(item, `${a.name} - category ${hit}${inherited.includes(hit) ? " (inherited)" : ""}`, a.id);
+        const label = SAMPLE_DE["supporting_asset/" + a.name]?.name ?? a.name;
+        put(item, de ? label + " · Kategorie „" + hit + "“" + (inherited.includes(hit) ? " (geerbt)" : "") : `${a.name} - category ${hit}${inherited.includes(hit) ? " (inherited)" : ""}`, a.id);
       }
     }
     for (const item of GRUNDSCHUTZ_PP.items) {
       if (ISMS_PRACTICES.includes(item.ref_id.split(".")[0])) {
-        put(item, "ISMS practice - applies to the whole information domain, without selection (STM.2.1.1)");
+        put(item, de ? "Die ISMS-Praktik gilt für den gesamten Informationsverbund (STM.2.1.1)" : "ISMS practice - applies to the whole information domain, without selection (STM.2.1.1)");
       }
     }
 
@@ -214,10 +216,10 @@ export function makeSampleStudy(): Study {
         // and the reading already knows that justification - demanding it by hand made 269
         // findings out of a fact the register was already carrying in two other fields.
         ...(hit
-          ? { begruendung: `In scope: ${hit.why.join("; ")}.` }
+          ? { begruendung: de ? "Im Geltungsbereich. " + hit.why.join(". ") + "." : `In scope: ${hit.why.join("; ")}.` }
           : { begruendung: (item.props?.target_object_categories ?? "")
-              ? "Out of scope: no asset of this domain carries a class this requirement applies to."
-              : "Out of scope: the catalogue names no target-object category for this requirement, so no asset reaches it. Bring it in where it applies (STM.2.1.5)." }),
+              ? de ? "Außerhalb des Geltungsbereichs. Keines der Zielobjekte gehört zu einer der geforderten Kategorien." : "Out of scope: no asset of this domain carries a class this requirement applies to."
+              : de ? "Außerhalb des Geltungsbereichs. Der Katalog nennt keine Zielobjektkategorie. Prüfen Sie, ob die Anforderung dennoch gilt (STM.2.1.5)." : "Out of scope: the catalogue names no target-object category for this requirement, so no asset reaches it. Bring it in where it applies (STM.2.1.5)." }),
         // The package as a relation, not only as a sentence (STM.2.1.4.2). The ISMS
         // practices reach the whole information domain and name no asset.
         ...(hit?.assets.length ? { applies_to_asset: hit.assets } : {}),
@@ -444,7 +446,6 @@ export function makeSampleStudy(): Study {
   // The study is written in German where the reader is. This happens HERE, before the log
   // is built: the entries take their title from the record, and the seal below hashes the
   // values, so a rewrite afterwards would break the chain rather than translate it.
-  const de = getLanguage() === "de";
   if (de) germanizeEntities(entities);
 
   const day = (back: number) => new Date(Date.parse(ts) - back * 86400000).toISOString();

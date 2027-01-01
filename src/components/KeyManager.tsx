@@ -90,7 +90,7 @@ export function KeyManager({ onChange }: { onChange?: () => void }) {
               <>
                 <div className="sp-fp mono">{kid}</div>
                 <div className="sp-half">
-                  <div className="sp-half-t">{tr('ui.seal.public-key', 'Public key')} <span>{tr('ui.seal.not-a-secret-hand', 'not a secret — hand it to whoever checks your seals')}</span></div>
+                  <div className="sp-half-t">{tr('ui.seal.public-key', 'Public key')} <span>{tr('ui.seal.not-a-secret-hand', 'not a secret - hand it to whoever checks your seals')}</span></div>
                   <div className="sp-acts">
                     <button className="btn sm" onClick={savePublic}><Icon.download /> {tr('ui.seal.save-public-key', 'Save public key…')}</button>
                   </div>

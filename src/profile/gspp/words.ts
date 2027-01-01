@@ -247,7 +247,6 @@ const DE: Overlay = {
   // The engine keeps "Report" in German too, because that is what its own product's
   // analysts read. This method's word is Bericht, and the product table is registered
   // after the engine's, so this wins for the key without touching theirs.
-  "ui.study.report": "Bericht",
   "product.documentTitle": "Sicherheitskonzept nach Grundschutz++",
   "product.tagline": "BSI-Grundschutz umgesetzt",
   "product.credit": "Methode: Grundschutz++ © BSI, CC\u00a0BY\u2011SA\u00a04.0",
@@ -817,6 +816,81 @@ const DE: Overlay = {
   "check.gspp-downgrade-unconsidered.hint": "Sie haben ein Niveau von erhöht auf normal-SdT gesenkt. Das ist einer der "
     + "Fälle, in denen die Methode eine Risikobetrachtung will: halten Sie sie fest und schreiben Sie auf, warum Sie gesenkt haben. (STM.4.1)",
 
+  // ── an attack with several damages, and why a record is out of scope ───────
+  "field.leads_to.label": "Führt zu",
+  "field.leads_to.relation": "führt zu",
+  "field.leads_to.help": "Die Schadensereignisse, die eintreten, sobald dieser Schritt gelingt. Füllen Sie das Feld aus, wenn ein Angriff mehr als einen Schaden anrichtet: Die Kette gabelt sich, oder ein Schaden kommt vor einem anderen. Bleibt es überall leer, endet die Kette im Schadensereignis ihres Bedrohungsszenarios.",
+  "field.scope_reason.label": "Grund für den Ausschluss",
+  "field.scope_reason.help": "Warum dieser Eintrag außerhalb des Geltungsbereichs liegt: auf einen späteren Zyklus verschoben, geprüft und verworfen oder hier nicht anwendbar. Nur gefragt, solange er außerhalb liegt.",
+  "field.scope_reason.options": ["verschoben", "verworfen", "nicht anwendbar"],
+
+  // ── the engine's texts, in this method's words ─────────────────────────────
+  // The engine keeps EBIOS RM's terms in English, which is right for the product named
+  // after that method. Here the records have German names, and a sentence about them uses
+  // the same ones.
+  "ui.chart.compare": "Bewertungen der Risikoquellen im Vergleich",
+  "ui.calibration.no-objectives-modelled-the": "Es sind keine Ziele erfasst. Das Modell verwendet die Relevanz der Risikoquelle.",
+  "ui.journey.share": "Bei „Teilen“ wird ein Teil des Schadens übertragen. Die Auswirkung sinkt um mindestens eine Stufe, sofern die Skala das zulässt.",
+  "ui.riskmatrix.residual-explained": "Das Modell hat die Positionen aus den Entscheidungen und der Wirkung der Maßnahmen {0}. {1} kann beide Werte senken, {2} senkt die Auswirkung. Bei {3} bleibt die Position gleich, bei {4} setzt das Modell beide Werte auf die niedrigste Stufe. Ohne Entscheidung bleibt das ursprüngliche Risiko bestehen.",
+  "ui.riskmatrix.risk-matrix": "Risikomatrix",
+  "ui.riskmatrix.inherent": "Ursprüngliches Risiko",
+  "ui.riskmatrix.residual": "Restrisiko",
+  "ui.riskmatrix.reduce": "Reduzieren",
+  "ui.riskmatrix.share": "Teilen",
+  "ui.riskmatrix.accept": "Akzeptieren",
+  "ui.riskmatrix.avoid": "Vermeiden",
+  "ui.documents.import-a-requirement-measure": "Ein Regelwerk mit Anforderungen oder Maßnahmen aus einer Tabelle importieren (CSV/TSV/JSON)",
+  "ui.assetheatmap.your-business-assets-ranked": "Die wichtigsten Geschäftsprozesse stehen zuerst. Wählen Sie einen Eintrag aus, um die zugehörigen Zielobjekte zu sehen.",
+  "ui.attackpaths.no-kill-chain-steps": "Noch keine Angriffsschritte - erfassen Sie die Schritte eines Angriffsszenarios, um seine Angriffspfade zu sehen.",
+  "ui.attackpaths.open-damage": "Schadensereignis öffnen",
+  "ui.merge.retired": "„{0}“ wird mit seinen Schritten und seiner Risikobehandlung ausgeschlossen. Gelöscht wird nichts.",
+  "ui.frameworkradar.framework-coverage": "Abdeckung der Anforderungen",
+  "ui.coveragematrix.only-the-requirements-no": "Nur die Anforderungen, die keine Maßnahme erfüllt",
+  "ui.coveragematrix.no-requirements-yet-add": "Fügen Sie zuerst in der Tabelle oben Anforderungen hinzu.",
+  "ui.killchainmitigation.operational-scenario": "Angriffsszenario",
+  "ui.killchainmitigation.no-operational-scenarios-yet": "Noch keine Angriffsszenarien.",
+  "ui.killchainmitigation.no-kill-chain-steps": "Noch keine Angriffsschritte in diesem Szenario - legen Sie sie in der Risikobetrachtung an.",
+  "ui.mitigationcharts.no-tactics-assigned-to": "Den Angriffsschritten sind noch keine Taktiken zugeordnet.",
+  "ui.gspp.oscal": "Eigene Anforderungen für das BSI exportieren",
+  "ui.gspp.oscal-hint": "OSCAL-Datei herunterladen und selbst einreichen · STM.2.1.6",
+  "ui.gspp.documents": "Referenzdokumente A.0–A.6",
+  "ui.gspp.no-req": "Das Schema enthält keine Anforderungen.",
+  "ui.gspp.no-own": "Keine eigenen Anforderungen für Zielobjekte außerhalb der Katalogabdeckung erfasst (STM.2.1.6).",
+  "ui.report.no-risk": "Im Geltungsbereich sind keine Bedrohungsszenarien erfasst.",
+  "ui.report.in-scope": "Risiken im Geltungsbereich",
+  "check.gravity-below-damage.title": "Risiken mit niedrigerer Auswirkung als der schlimmste Schaden ihres Angriffs",
+  "check.gravity-below-damage.hint": "Die Angriffsschritte nennen ein schwereres Schadensereignis, als die Auswirkung des Risikos angibt. Ein Angriff ist ein Risiko, und seine Auswirkung richtet sich nach dem schlimmsten Schaden, den er anrichtet.",
+  "check.empty-opscenario.title": "Angriffsszenarien ohne Angriffsschritte",
+  "check.empty-opscenario.hint": "Erfassen Sie zu jedem Angriffsszenario die Schritte und ihre Taktiken.",
+  "check.unrefined-strategic.title": "Bedrohungsszenarien ohne Angriffsszenario",
+  "check.unrefined-strategic.hint": "Ergänzen Sie zu jedem dieser Szenarien mindestens einen konkreten Angriffsablauf.",
+  "check.untreated-risk.hint": "Wählen Sie unter „Risikobehandlungen“ die passende Entscheidung. Sie können das Risiko senken, akzeptieren, teilen oder vermeiden.",
+  "check.asset-no-feared.title": "Geschäftsprozesse ohne Schadensereignis",
+  "check.feared-unused.title": "Schadensereignisse ohne zugehöriges Szenario",
+  "check.orphan-support.title": "Zielobjekte ohne zugehörigen Geschäftsprozess",
+  "check.orphan-support.hint": "Verknüpfen Sie jedes Zielobjekt mit dem Geschäftsprozess, den es trägt.",
+  "check.measure-dangling.hint": "Richten Sie jede Maßnahme auf die Schritte, gegen die sie wirkt, die Zielobjekte, die sie schützt, oder die Anforderungen, die sie erfüllt.",
+  "check.step-no-tactic.title": "Angriffsschritte ohne Taktik",
+  "check.step-tactic-retired.title": "Angriffsschritte unter einer Taktik, die ATT&CK zurückgezogen hat",
+  "check.step-technique-revoked.title": "Angriffsschritte unter einer Technik, die ATT&CK ersetzt hat",
+  "check.chain-no-prerequisites.title": "Angriffe, die als gerade Linie modelliert sind",
+  "check.actor-no-category.title": "Risikoquellen ohne Kategorie",
+  "check.actor-no-category.hint": "Die Kategorie bestimmt, wie oft ein Akteur dieser Art überhaupt angreift - eine kriminelle Gruppe und ein staatlicher Akteur unterscheiden sich um mehr als eine Größenordnung.",
+  "check.source-unused.title": "Risikoquellen, die in keinem Szenario benutzt werden",
+  "check.source-unused.hint": "Erfassen Sie ein Szenario für die Risikoquelle oder entfernen Sie sie.",
+
+  // ── the example, shown before it is loaded ─────────────────────────────────
+  "ui.path.caption": "Stadtwerke Falkenried",
+  "ui.path.email": "Fernwartung durch den Hersteller",
+  "ui.path.phishing": "Angreifer erbeuten die Zugangsdaten des Wartungsdienstleisters.",
+  "ui.path.gateway": "Der Netzbetrieb gibt den Zugang nur für die Dauer des jeweiligen Auftrags frei.",
+  "ui.path.access": "Fernwirknetz",
+  "ui.path.credentials": "Über den Wartungszugang erreichen die Angreifer das Fernwirknetz.",
+  "ui.path.mfa": "Ein gesicherter Netzübergang trennt das Fernwirknetz von der Büro-IT.",
+  "ui.path.hospital": "Netzleitstelle",
+  "ui.path.loss": "Die Angreifer verschlüsseln die Server der Leitstelle. Schaltvorgänge sind nur noch vor Ort möglich.",
+  "ui.path.recovery": "Mit einer Offline-Sicherung kann die IT die Konfiguration des Leitsystems schneller wiederherstellen.",
+
   // ── the six steps of the method ────────────────────────────────────────────
   "group.gc.label": "Rahmen und Planung",
   "group.gc.short": "Rahmen",
@@ -862,11 +936,26 @@ const PUBLISHED_AS_STORED: Overlay = Object.fromEntries(
 
 export const WORDS: Record<string, Overlay> = {
   de: { ...PUBLISHED_AS_STORED, ...DE },
-  // EMPTY, AND IT HAS TO BE HERE. resolveLanguage offers only the languages this product
+  // NEARLY EMPTY, AND IT HAS TO BE HERE. resolveLanguage offers only the languages this product
   // names; without an entry, a browser asking for English is answered with the product
   // default, which is German - English would be unreachable in a product that is meant to
   // have both. Every key falls through to what the taxonomy says, and the taxonomy is
   // authored in English, so the table has nothing to hold. The readings for the published
   // BSI values join it when the option call sites go through the helper.
-  en: {},
+  en: {
+    // The example, shown before it is loaded: this product's own study, not the parent's.
+    "ui.path.caption": "Riverbend Municipal Utilities",
+    "ui.path.email": "Manufacturer's remote maintenance",
+    "ui.path.phishing": "Attackers take over the credentials the manufacturer maintains the plant with.",
+    "ui.path.gateway": "The access is disabled and released per assignment for a time window.",
+    "ui.path.access": "Network crossing",
+    "ui.path.credentials": "Through the maintenance access they reach the telecontrol network.",
+    "ui.path.mfa": "Separate networks and one controlled crossing keep the zones apart.",
+    "ui.path.hospital": "Control room",
+    "ui.path.loss": "The control-room servers are encrypted. Switching is possible only on site.",
+    "ui.path.recovery": "An offline backup of the control-system configuration shortens the outage.",
+    "ui.attackpaths.open-damage": "Open loss event",
+    "ui.report.no-risk": "No threat scenarios in scope.",
+    "check.gravity-below-damage.hint": "The attack steps name a graver loss event than the risk's impact states. One attack is one risk, and its impact is that of the worst damage it does.",
+  },
 };

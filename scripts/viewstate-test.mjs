@@ -123,10 +123,19 @@ const KEY = "aurelian_view_folds";
   await settle();
   ok("...and going back to a plain table leaves nothing behind",
     !JSON.parse(mem.get("aurelian_view_group") ?? "{}")[scope]);
-  // There is no API for it and there should not be: a facet remembered across visits
-  // hides rows the reader cannot see they are missing.
-  ok("nothing here remembers a filter or a search",
-    !Object.keys(V).some((k) => /facet|query|search|filter/i.test(k)), Object.keys(V).join(","));
+  // Presets are explicit. The browser test checks rows stay unfiltered until Load.
+  ok("no filter is saved by ordinary navigation", V.savedFilter.get(scope) === undefined);
+  const preset = V.foldScope("preset-test","requirement");
+  V.savedFilter.set(preset, "saved");
+  V.registerMode.set(preset, "cs");
+  await settle();
+  V.resetFoldCache();
+  ok("the preset and layout survive a reload for this study only",
+    V.savedFilter.get(preset)==="saved" && V.registerMode.get(preset)==="cs" && !V.savedFilter.get(scope));
+  V.forgetStudy("preset-test");
+  await settle();
+  V.resetFoldCache();
+  ok("deleting the study removes the preset and layout", !V.savedFilter.get(preset) && !V.registerMode.get(preset));
 }
 
 // ── 8. which columns a table shows ──────────────────────────────────────────

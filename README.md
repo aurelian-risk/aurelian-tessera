@@ -4,9 +4,9 @@
 
 Download it, double-click it, work. The complete Anwenderkatalog Grundschutz++ is already inside: all 1014 requirements, the target-object hierarchy, the BSI's mappings to IT-Grundschutz and ISO 27001.
 
-[**↓ Download the current build**](https://github.com/aurelian-risk/aurelian-tessera/releases/latest/download/aurelian-tessera.html) - 4 MB, single file, runs in Edge or Chrome straight from disk.
+[**↓ Download the current build**](https://github.com/aurelian-risk/aurelian-tessera/releases/latest/download/aurelian-tessera.html) - 5 MB, single file, runs in Edge or Chrome straight from disk.
 
-<img src="docs/media/demo.webp" alt="A tour of Aurelian Tessera++: the requirement package derived from the catalogue with the account of what brought each requirement in, the risk matrix before and after treatment, an attack chain along its MITRE tactics, every chain of the study projected onto the objects they cross, chain defence per scenario and per step, the hash-chained change timeline, and a document read into the register." width="700">
+<img src="docs/media/demo.webp" alt="A tour of Aurelian Tessera++: the requirement package derived from the catalogue with the account of what brought each requirement in, the risk matrix before and after treatment, an attack chain along its MITRE tactics, every chain of the study projected onto the objects they cross, chain defence per scenario and per step, one asset with everything it is directly related to, the hash-chained change timeline, and a document read into the register." width="700">
 
 ---
 
@@ -44,11 +44,15 @@ Your data stays in your browser's local storage. Nothing is uploaded, nothing is
 
 Measures attach to steps, not to the chain as a whole, and each carries what it actually does - preventive, detective, corrective, deterrent, avoidance. From that the tool says where an attempt is stopped and where it is only watched: a chain can be fully attended to and still block nobody. The tactic heatmap shows the same by tactic, so a gap that runs across several chains is visible as a column rather than as an incident in one of them.
 
-**Take threat intelligence in.** *Import / Export → Import data…* reads a STIX 2.1 bundle - ATT&CK, a MISP or TAXII export, a vendor report - and opens it in columns: types, the objects of a type, the relations of an object. A row opens the next column, the box beside it chooses, a search runs over the whole bundle. What is chosen becomes records by one rule per STIX type: an actor a risk source, a technique an attack step, a campaign an attack scenario, a mitigation a measure. Before anything is written, the landing shows which workshops gain, which chain the steps make, what the bundle connects among them and what the study already holds; then the usual additive import review. Importing the same object twice updates rather than duplicates. With the example study open, the dialog offers an invented bundle written for it, *Example threat intelligence* - the same file as `samples/stix-story.json`; the details are in [`docs/stix-import.md`](docs/stix-import.md).
+One attack can do more than one kind of damage: a step names the loss events it leads to, and the chain forks. Scenarios that begin alike and end in different damage are offered to be joined into one.
+
+**Take threat intelligence in.** *Import / Export → Import data…* reads a STIX 2.1 bundle - ATT&CK, a MISP or TAXII export, a vendor report - and opens it in columns: types, the objects of a type, the relations of an object. A row opens the next column, the box beside it chooses, a search runs over the whole bundle. What is chosen becomes records by one rule per STIX type: an actor a risk source, a technique an attack step, a campaign an attack scenario, a mitigation a measure - or, read as a ruleset, a requirement. Before anything is written, the landing shows which workshops gain, which chain the steps make, what the bundle connects among them and what the study already holds; then the usual additive import review. Importing the same object twice updates rather than duplicates. With the example study open, the dialog offers an invented bundle written for it, *Example threat intelligence* - the same file as `samples/stix-story.json`; the details are in [`docs/stix-import.md`](docs/stix-import.md).
 
 **Find anything.** One search over every workshop (`Ctrl K`): a hit names the record, the workshop and the field the word was found in, unfolds to a preview, and goes to its row.
 
-**Print the security concept.** Registers, figures, decisions and their reasons, the catalogue version you worked to, and the full change history - every edit with author, timestamp and reason, hash-chained so a later reader can verify nothing drifted.
+**Follow one record.** Flow lays the six steps side by side; choose an entry and see what it is directly related to, step by step, with the way back.
+
+**Print the security concept.** As a whole or as a risk summary, with contents to navigate by. Registers, figures, decisions and their reasons, the catalogue version you worked to, and the full change history - every edit with author, timestamp and reason, hash-chained so a later reader can verify nothing drifted.
 
 ## What's inside
 
@@ -75,7 +79,7 @@ It is not a certification. Whether a concept produced with it satisfies a scheme
 ```bash
 npm install
 npm run build      # fetches the current ruleset, then builds → dist/index.html
-npm run test:e2e   # 243 checks against the built file, without network
+npm run test:e2e   # 473 checks against the built file, without network
 ```
 
 ## About Aurelian Risk Manager

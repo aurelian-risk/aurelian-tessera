@@ -2,10 +2,10 @@
 // Global change timeline: every entity's hash-chained history, aggregated across
 // the active study and shown newest-first, grouped by day. A left-nav view.
 import { useMemo, useState } from "react";
-import { t as tr } from "../domain/i18n";
+import { getLanguage, t as tr } from "../domain/i18n";
 import { Sentence } from "./Sentence";
 import { useActiveStudy, useStore } from "../domain/store";
-import { getType, recordTitle } from "../domain/taxonomy";
+import { getType, recordTitle, typeLabel } from "../domain/taxonomy";
 import { STUDY_SCOPE, verifyLog } from "../domain/audit";
 import { ChangeHistoryModal, IntegrityBadge, changeActionText } from "./ChangeHistoryModal";
 import { SealPanel } from "./SealPanel";
@@ -18,6 +18,11 @@ export function TimelineView() {
   const tax = useStore((s) => s.taxonomy);
   const [openRec, setOpenRec] = useState<EntityRecord | null>(null);
 
+  const [query, setQuery] = useState("");
+  const [editor, setEditor] = useState("");
+  const [action, setAction] = useState("");
+  const [limit, setLimit] = useState(100);
+  const language = getLanguage();
   const verdict = useMemo(() => verifyLog(study?.log, study?.entities ?? []), [study]);
 
   const rows = useMemo<Row[]>(() => {
@@ -35,20 +40,30 @@ export function TimelineView() {
         const t = scope ? undefined : getType(tax, e?.type ?? entry.entityType);
         return {
           entity: e, entry, color: scope ? "var(--fg-subtle)" : groupColor(t?.group),
-          typeLabel: scope ? "study" : t?.label ?? entry.entityType,
+          typeLabel: scope ? tr("ui.timeline.study", "Study") : t ? typeLabel(t) : entry.entityType,
           entLabel: e && t ? recordTitle(t, e) : entry.title, gone: !scope && !e, scope,
         };
       });
-  }, [study, tax]);
+  }, [study, tax, language]);
 
   if (!study) return <div className="empty" style={{ padding: "60px 24px" }}>{tr('ui.timeline.no-active-study-open', 'No active study. Open a study to see its change timeline.')}</div>;
 
   const editors = new Set(rows.map((r) => r.entry.editor));
   const entities = new Set(rows.map((r) => r.entry.entity).filter((id) => id !== STUDY_SCOPE));
 
-  // group rows by calendar day
+  const kinds: Record<string, string> = {
+    seal: tr("ui.timeline.sealed", "sealed"),
+    create: tr("ui.timeline.created", "created"), update: tr("ui.timeline.updated", "updated"),
+    delete: tr("ui.timeline.deleted", "deleted"), import: tr("ui.timeline.imported", "imported"),
+  };
+  const term = query.trim().toLowerCase();
+  const matches = rows.filter(r => (!editor || editor === r.entry.editor) && (!action || action === r.entry.kind)
+    && (!term || [r.entLabel, r.typeLabel, r.entry.title, r.entry.comment, r.entry.ts, r.entry.editor]
+      .some(text => text?.toLowerCase().includes(term))));
+  const search = tr("ui.timeline.find", "Find a record or comment");
+  // Only the visible list is filtered. Totals and integrity cover the complete log.
   const days: { key: string; label: string; rows: Row[] }[] = [];
-  for (const r of rows) {
+  for (const r of matches.slice(0, limit)) {
     const d = new Date(r.entry.ts);
     const key = d.toISOString().slice(0, 10);
     const last = days[days.length - 1];
@@ -74,9 +89,9 @@ export function TimelineView() {
       ) : (
         <>
           <div className="tl-stats">
-            <span><strong>{rows.length}</strong> changes</span>
-            <span><strong>{entities.size}</strong> records</span>
-            <span><strong>{editors.size}</strong> {editors.size === 1 ? "editor" : "editors"}</span>
+            <span><strong>{rows.length}</strong> {tr("ui.timeline.changes", "changes")}</span>
+            <span><strong>{entities.size}</strong> {tr("ui.timeline.records", "records")}</span>
+            <span><strong>{editors.size}</strong> {tr("ui.timeline.editors", "editors")}</span>
             <IntegrityBadge study={study} />
           </div>
           {!verdict.ok && (
@@ -90,12 +105,31 @@ export function TimelineView() {
                   </>}
             </div>
           )}
+          <div className="tl-filters">
+            <input type="search" aria-label={search} placeholder={search} value={query}
+              onChange={e => { setQuery(e.target.value); setLimit(100); }} />
+            <select aria-label={tr("ui.timeline.editors", "editors")} value={editor}
+              onChange={e => { setEditor(e.target.value); setLimit(100); }}>
+              <option value="">{tr("ui.timeline.all-editors", "All editors")}</option>
+              {Array.from(editors).filter(Boolean).map(name => <option key={name}>{name}</option>)}
+            </select>
+            <select aria-label={tr("ui.timeline.changes", "changes")} value={action}
+              onChange={e => { setAction(e.target.value); setLimit(100); }}>
+              <option value="">{tr("ui.timeline.all-actions", "All changes")}</option>
+              {Object.entries(kinds).map(([k,v]) => <option value={k} key={k}>{v}</option>)}
+            </select>
+            <span aria-live="polite">{Math.min(matches.length, limit)} / {matches.length}</span>
+            {(query || editor || action) && <button className="btn sm" onClick={() => {
+              setQuery(""); setEditor(""); setAction(""); setLimit(100);
+            }}>{tr("ui.search.clear-filters", "Clear filters")}</button>}
+          </div>
+          {!matches.length && <p>{tr("ui.entitysection.nothing-matches", "Nothing matches.")}</p>}
           {days.map((day) => (
             <div className="tl-day" key={day.key}>
               <div className="tl-day-h">{day.label}</div>
               <ul className="tl-list">
-                {day.rows.map((r, i) => (
-                  <li className={"tl-item" + (r.gone ? " tl-gone" : "") + (r.scope ? " tl-scope" : "")} key={i}
+                {day.rows.map((r) => (
+                  <li className={"tl-item" + (r.gone ? " tl-gone" : "") + (r.scope ? " tl-scope" : "")} key={r.entry.seq}
                     role={r.entity ? "button" : undefined} tabIndex={r.entity ? 0 : undefined}
                     title={r.entity ? tr("ui.timeline.open-this-record-s", "Open this record's change history")
                       : tr("ui.timeline.this-record-no-longer", "This record no longer exists")}
@@ -107,8 +141,8 @@ export function TimelineView() {
                       <span className="tl-line1">
                         <span className="tl-ent">{r.entLabel}</span>
                         <span className="tl-type" style={{ color: r.color, borderColor: `color-mix(in oklch, ${r.color} 45%, transparent)` }}>{r.typeLabel}</span>
-                        {r.entry.kind === "delete" && <span className="tl-kind del">deleted</span>}
-                        {r.entry.kind === "import" && <span className="tl-kind imp">imported</span>}
+                        {r.entry.kind === "delete" && <span className="tl-kind del">{kinds.delete}</span>}
+                        {r.entry.kind === "import" && <span className="tl-kind imp">{kinds.import}</span>}
                       </span>
                       <span className="tl-line2">
                         <span className="tl-who">{r.entry.editor}</span>
@@ -121,6 +155,9 @@ export function TimelineView() {
               </ul>
             </div>
           ))}
+          {matches.length > limit && <button className="btn" onClick={() => setLimit(n => n + 100)}>
+            {tr("ui.timeline.more", "Show older changes")} · {matches.length - limit}
+          </button>}
         </>
       )}
       {openRec && <ChangeHistoryModal tax={tax} study={study} record={openRec} onClose={() => setOpenRec(null)} />}

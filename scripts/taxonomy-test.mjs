@@ -255,11 +255,14 @@ ok("the default is left as this check found it", defField.vocabulary === hadVoca
     wrong.length === 0, wrong.map((t) => `${t.key}: ${emptyValues(t)[toggleStates(t).field.key]}`).join(", "));
   // Every other enum is a choice, so a new record has none until somebody makes it.
   const plain = DEFAULT_TAXONOMY.entityTypes.flatMap((t) => (t.fields || [])
-    .filter((f) => f.type === "enum" && !f.toggle && f.options?.length)
+    .filter((f) => f.type === "enum" && !f.toggle && !f.onlySetBack && f.options?.length)
     .map((f) => [t, f]));
   ok("...while an ordinary enum starts unanswered",
     plain.length > 0 && plain.every(([t, f]) => emptyValues(t)[f.key] === ""),
     `${plain.length} plain enum field(s)`);
+  // A rating is a judgement, so a new record has none until somebody gives it.
+  const scales = DEFAULT_TAXONOMY.entityTypes.flatMap((t) => t.fields.filter((f) => f.type === "scale").map((f) => [t, f]));
+  ok("a new record carries no rating", scales.length > 0 && scales.every(([t, f]) => !(f.key in emptyValues(t))), `${scales.length} scale field(s)`);
 }
 
 // ── A vocabulary that is an order ─────────────────────────────────────────

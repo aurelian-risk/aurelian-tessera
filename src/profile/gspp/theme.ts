@@ -70,6 +70,12 @@ export const THEME = {
     // 0.53 is 4.97:1 on the page ground. Measured at the rendered pixel.
     "--fg-subtle": "oklch(0.53 0.012 258)",
 
+    // 0.5 measured 4.42:1 on the tint a planned measure is marked with.
+    "--color-state-info": "oklch(0.47 0.12 240)",
+
+    // The engine's violet is 3.16:1 as the number of the sixth step on white.
+    "--gs-improvement": "oklch(0.5 0.15 310)",
+
     "--primary": "var(--gs-governance)",
     "--primary-fg": "oklch(1 0 0)",
     "--primary-glow": "oklch(0.42 0.075 258 / 0.18)",
@@ -91,6 +97,9 @@ export const THEME = {
     "--bg-raised": "oklch(0.235 0.010 258)",
     "--bg-panel": "oklch(0.225 0.010 258)",
     "--bg-input": "oklch(0.185 0.009 258)",
+
+    // The engine's 0.56 measured 3.5 to 3.9:1 on these panels. 0.68 clears 4.5:1 on all.
+    "--fg-subtle": "oklch(0.68 0.012 258)",
 
     "--border": "oklch(1 0 0 / 0.14)",
     "--border-strong": "oklch(1 0 0 / 0.26)",

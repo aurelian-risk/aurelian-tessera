@@ -18,8 +18,8 @@ export interface RefDoc {
   hasFile?: boolean;
 }
 
-// Stored record = the reference, the cached text body, and — since the export learned to
-// package — the SOURCE FILE itself.
+// Stored record = the reference, the cached text body, and - since the export learned to
+// package - the SOURCE FILE itself.
 //
 // Keeping the file was the missing piece: a study argues from its documents, and until now
 // only the extracted text was kept, so a study handed to somebody else arrived without the
@@ -62,7 +62,7 @@ export async function listDocs(studyId: string): Promise<RefDoc[]> {
       req.onsuccess = () => resolve((req.result as StoredDoc[]) ?? []);
       req.onerror = () => reject(req.error);
     });
-    // Strip the (potentially large) cached text — the list only needs metadata.
+    // Strip the (potentially large) cached text - the list only needs metadata.
     return docs
       .filter((d) => d.studyId === studyId)
       .map(({ text, file, ...meta }) => ({ ...meta, hasText: !!text, hasFile: !!file }))
@@ -83,7 +83,7 @@ export async function getDocText(id: string): Promise<string | null> {
   } catch { return null; }
 }
 
-/** Store a reference for a study — the file itself, plus the cached text where there is one. */
+/** Store a reference for a study - the file itself, plus the cached text where there is one. */
 export async function addRef(studyId: string, name: string, mime: string, size: number, text?: string, note = "", file?: Blob): Promise<RefDoc> {
   const doc: StoredDoc = { id: uid(), studyId, name, mime: mime || "application/octet-stream", size, note, addedAt: new Date().toISOString(), text: text || undefined, file };
   const db = await open();
@@ -112,7 +112,7 @@ export async function deleteDocsForStudy(studyId: string): Promise<void> {
   } catch { /* ignore */ }
 }
 
-/** All stored documents (with cached text) — for a fully portable export. */
+/** All stored documents (with cached text) - for a fully portable export. */
 async function allDocs(studyIds?: string[]): Promise<StoredDoc[]> {
   try {
     const db = await open();
@@ -127,7 +127,7 @@ async function allDocs(studyIds?: string[]): Promise<StoredDoc[]> {
 
 /** The references for a JSON export: WHICH documents, not what is in them.
  *
- *  The bodies are deliberately absent. Extraction has already done its work — the entities
+ *  The bodies are deliberately absent. Extraction has already done its work - the entities
  *  it found are in the data model, and that is the substance; the raw text afterwards is
  *  bulk. Measured on a modest corpus (40 documents of 150 kB): 6.2 MB of JSON with the
  *  bodies against 9 kB without, a factor of ~700, and a third again on top once encrypted.
@@ -210,7 +210,7 @@ export function pickFileForRef(): Promise<{ name: string; mime: string; size: nu
   });
 }
 
-/** Open a document transiently for viewing/extraction — content returned, not stored. */
+/** Open a document transiently for viewing/extraction - content returned, not stored. */
 export function viewTextTransient(): Promise<{ name: string; text: string } | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");

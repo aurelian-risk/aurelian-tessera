@@ -2,9 +2,9 @@
 // Popup showing one entity's hash-chained change history. Reused from the entity
 // table (opened on click) and the timeline (clicking a row).
 import { createPortal } from "react-dom";
-import { t as tr, tParts } from "../domain/i18n";
+import { t as tr, tn, tParts } from "../domain/i18n";
 import type { ChangeEntry, EntityRecord, FieldValue, Study, Taxonomy } from "../domain/types";
-import { fieldLabel, getType, recordTitle, scaleLabel, typeNameOf } from "../domain/taxonomy";
+import { fieldLabel, getType, optionLabels, recordTitle, scaleLabel, typeNameOf } from "../domain/taxonomy";
 import { entryOf, verifyLog } from "../domain/audit";
 import { Icon } from "./ui";
 
@@ -16,30 +16,33 @@ function fmtVal(tax: Taxonomy, study: Study, e: EntityRecord, key: string, v: Fi
     const r = study.entities.find((x) => x.id === v), t = r && getType(tax, r.type);
     return r && t ? recordTitle(t, r) : " - ";
   }
-  if (Array.isArray(v)) return `${v.length} link${v.length === 1 ? "" : "s"}`;
+  if (f?.type === "multienum") return optionLabels(f, v) || " - ";
+  if (Array.isArray(v)) return `${tn("ui.changehistory.links", v.length, "{0} link", "{0} links")}`;
   return String(v).length > 44 ? String(v).slice(0, 44) + "…" : String(v);
 }
 
 /** Human-readable action for a change entry ("created" / "changed X: a → b"). Works for
  *  a record that no longer exists: the entry carries its own type and title. */
 export function changeActionText(tax: Taxonomy, study: Study, e: EntityRecord | undefined, entry: ChangeEntry): string {
-  if (entry.kind === "create") return "created";
-  if (entry.kind === "delete") return "deleted";
+  if (entry.kind === "seal") return tr("ui.timeline.sealed", "sealed");
+  if (entry.kind === "create") return tr("ui.timeline.created", "created");
+  if (entry.kind === "delete") return tr("ui.timeline.deleted", "deleted");
   const ch = entry.changes ?? [];
   const typeKey = e?.type ?? entry.entityType;
   const label = (k: string) => {
     const t = getType(tax, typeKey), f = t?.fields.find((x) => x.key === k);
     return f ? fieldLabel(f, t) : k;
   };
-  const verb = entry.kind === "import" ? "imported" : "updated";
+  const verb = entry.kind === "import" ? tr("ui.timeline.imported", "imported") : tr("ui.timeline.updated", "updated");
+  const changed = tr("ui.timeline.changed", "changed");
   if (!ch.length) return verb;
   if (ch.length === 1 && e) {
     const c = ch[0], f = getType(tax, typeKey)?.fields.find((x) => x.key === c.field);
     if (f && f.type !== "textarea" && f.type !== "multiref")
-      return `changed ${label(c.field)}: ${fmtVal(tax, study, e, c.field, c.from)} → ${fmtVal(tax, study, e, c.field, c.to)}`;
-    return `changed ${label(c.field)}`;
+      return `${changed} ${label(c.field)}: ${fmtVal(tax, study, e, c.field, c.from)} → ${fmtVal(tax, study, e, c.field, c.to)}`;
+    return `${changed} ${label(c.field)}`;
   }
-  return "changed " + ch.map((c) => label(c.field)).join(", ");
+  return changed + " " + ch.map((c) => label(c.field)).join(", ");
 }
 
 /** Integrity of the whole study log, and of this record's place in it. Three separate

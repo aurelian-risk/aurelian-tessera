@@ -6,6 +6,81 @@ All notable changes to Aurelian Tessera++ are documented here. The format is bas
 downloadable single-file build under
 [Releases](https://github.com/aurelian-risk/aurelian-tessera/releases).
 
+## [0.8.0] - 2027-01-01
+
+Measured at the portable build: 473 end-to-end checks. A study from an earlier version is
+read and upgraded in place; every new field is optional. Anyone who opens studies, rulesets
+or STIX bundles from others should update: see Security.
+
+### Added
+
+- **One attack, several damages.** An attack step names the loss events it *leads to*: the
+  chain forks, or one damage comes before another. The attack paths show each damage, and a
+  check names a risk rated below the worst damage of its chain.
+- **Joining scenarios.** Attack scenarios that begin with the same steps and end in
+  different damage are offered to be joined into one, with the consequences listed first.
+  The second one goes out of scope; nothing is deleted.
+- **The response to an alert**, in the implementation step. A detective measure counts only
+  where alert and response together are faster than the attacker on the way to the objective;
+  not set, it reads as a plan on paper.
+- **Controls from STIX as a ruleset.** The mitigations of a STIX bundle can be read as
+  requirements with reference and category, out of scope until taken up. From chosen
+  starting points the relations lead to everything that becomes a record.
+- **A reason for being out of scope** on the objects of the risk consideration, processes and
+  assets: deferred, rejected or not applicable, beside the switch and in the filter.
+- **Formatted long texts.** Descriptions and rationales show paragraphs, line breaks,
+  bullets, numbered items, bold and italic. Registers show about four lines and the rest on
+  a press; the detail view and the documents show all of it. The format is in
+  `docs/text-format.md`.
+- **Risk summary** beside the security concept: the risks in scope, the matrix and the
+  treatment plan. The concept has contents to navigate by and can be saved as a single HTML
+  file; its Markdown form writes tables and attack chains as Markdown.
+- A table can be imported from an Excel file (.xlsx), sheet by sheet.
+- **In-scope progress** on the first step and in the security concept: requirements
+  implemented, open MUSS requirements, high and critical risks before and after treatment,
+  measures overdue. Each figure opens the records behind it.
+- **Practices × assets** in the coverage view: each cell counts the requirements linked to
+  active measures and filters the list below. Requirements can be limited to those in scope.
+- Registers of more than 50 records are paged, or shown whole. The requirements register has
+  a compact density, a side panel for the details and one filter that can be saved.
+- The change timeline can be searched and filtered by editor and kind of change.
+
+### Changed
+
+- **Flow** opens on the six steps of the method and follows the direct relationships of one
+  record. A record opens in its step, and the way back leads to the same place in Flow.
+  Selecting several records at once is gone. A register of more than forty records opens
+  folded.
+- **Risk matrix** with numbered marks beside a readable list, and a view that shows every risk
+  on its way from the original to the residual position.
+- **First page and studies**: the example is shown before it is loaded; a study is a card with
+  its counts and a preview of its records.
+- The attack chain of a scenario reads as a sequence; the ATT&CK tactics are one press away.
+- The graph shows full names and offers a compact, numbered view.
+- Forms name each required field left empty and go to the first one; Ctrl/⌘ + Enter saves.
+- The German example is set at Stadtwerke Falkenried and written in German throughout.
+- Long values in registers wrap instead of being cut off, a text has one size folded and open,
+  and the layout holds from 390 px width up. Text can be selected and copied everywhere.
+- The security concept names for each attack step what each measure does there, says where
+  nothing holds the attacker, and is in German throughout where the interface is.
+- The model behind chain defence and residual risk is the one of Aurelian Lite 1.8. In the
+  example study the share of attempts stopped moves from 42 to 41 %.
+
+### Fixed
+
+- **Adding a document outside an open study started a new study named after the file**, even
+  with others in the list. The study is chosen now, and a new one is started only when asked
+  for and under a name given to it.
+- Table heads, hint lines and the number of the sixth step had too little contrast in one
+  of the two themes.
+
+### Security
+
+- **Text from a study could become markup in the generated documents.** A description or a name
+  that contains HTML, for instance from an imported file, was live in the security concept and
+  the reference documents A.0 to A.6, which open in the application's origin. Both now show
+  record text as it was written, and neither admits a script from its content.
+
 ## [0.7.3] - 2026-12-30
 
 Measured at the portable build: 477 end-to-end checks, 2 of them for this release.
@@ -57,7 +132,7 @@ Measured at the portable build: 475 end-to-end checks, 1 of them for this releas
 
 ## [0.7.1] - 2026-09-26
 
-Measured at the portable build: 474 end-to-end checks, 15 of them for this release.
+Measured at the portable build: 473 end-to-end checks, 15 of them for this release.
 
 ### Added
 

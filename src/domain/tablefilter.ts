@@ -31,11 +31,15 @@ export interface Facet { field: FieldDef; values: FacetValue[] }
 /** field key → the values selected on it. Empty or absent means "no filter on this field". */
 export type Selection = Record<string, string[]>;
 
-const FACETABLE = new Set(["text", "enum", "scale", "boolean", "number", "ref", "multiref"]);
+const FACETABLE = new Set(["text", "enum", "multienum", "scale", "boolean", "number", "ref", "multiref"]);
 const isRef = (f: FieldDef) => f.type === "ref" || f.type === "multiref";
 
 const isFacetable = (f: FieldDef, titleKey: string) =>
   f.key !== titleKey && f.key !== "description" && FACETABLE.has(f.type);
+
+/** The values one record offers a facet: one, or each of a field that holds several. */
+const facetValues = (f: FieldDef, v: FieldValue, display: Display): string[] =>
+  display(f, v).map((s) => s.trim()).filter(Boolean);
 
 /** Fields whose values repeat often enough to be worth offering, most-repeating first.
  *
@@ -49,11 +53,11 @@ export function facetsOf(type: EntityTypeDef, items: EntityRecord[], display: Di
     if (!isFacetable(f, titleKey)) continue;
     const counts = new Map<string, number>();
     for (const r of items) {
-      for (const s of display(f, r.values[f.key] ?? null)) {
-        if (!s.trim()) continue;
-        counts.set(s.trim(), (counts.get(s.trim()) ?? 0) + 1);
-      }
+      for (const s of facetValues(f, r.values[f.key] ?? null, display)) counts.set(s, (counts.get(s) ?? 0) + 1);
     }
+    // A reason for being out of scope is offered from the first record that gives one: the
+    // question is which records those are, and one reason answers it.
+    if (f.onlySetBack && counts.size && counts.size <= MAX_FACET_VALUES) { out.push({ field: f, values: [...counts].map(([value, count]) => ({ value, count })) }); continue; }
     if (counts.size < 2 || counts.size > (isRef(f) ? MAX_REF_FACET_VALUES : MAX_FACET_VALUES)) continue;
     // Every row distinct = an identifier, not a category. Asked of references too: a
     // register where each row names an asset of its own is not one worth faceting.
@@ -64,7 +68,7 @@ export function facetsOf(type: EntityTypeDef, items: EntityRecord[], display: Di
         .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
     });
   }
-  // A field the table sets rows back by is the one a reader filters on first — it decides
+  // A field the table sets rows back by is the one a reader filters on first - it decides
   // what the register is FOR, where the others only describe what is in it.
   return out.sort((a, b) => Number(!!b.field.toggle) - Number(!!a.field.toggle));
 }
@@ -97,7 +101,7 @@ export function matchesSelection(type: EntityTypeDef, r: EntityRecord, sel: Sele
     if (!f) continue;
     // Within one field the picked values are alternatives, so a row pointing at several
     // records is in as soon as ONE of them is picked.
-    const has = display(f, r.values[key] ?? null).map((v) => v.trim());
+    const has = facetValues(f, r.values[key] ?? null, display);
     if (!(has.length ? has : [""]).some((v) => values.includes(v))) return false;
   }
   return true;

@@ -5,11 +5,11 @@
 // Optional qualitative presets fill a calibrated range as a quick start. Emits a Range.
 import { useRef } from "react";
 import { t as tr } from "../domain/i18n";
-import { PERT_LAMBDA, type Range } from "../domain/montecarlo";
+import { lognormalOf, PERT_LAMBDA, type Range } from "../domain/montecarlo";
 
 const LAM_MAX = 12, LAM_MIN = 0.2;
 
-export type Unit = "money" | "rate" | "prob";
+export type Unit = "money" | "rate" | "prob" | "days";
 
 const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
 
@@ -29,6 +29,12 @@ export function fmtVal(v: number, unit: Unit): string {
     if (v >= 1) return `${v.toFixed(1)}/yr`;
     if (v < 0.001) return "<0.001/yr";
     return `${Number(v.toPrecision(2))}/yr`;   // two significant digits, no trailing zeros
+  }
+  if (unit === "days") {
+    if (v < 1 / 24) return `${Math.max(1, Math.round(v * 24 * 60))} min`;
+    if (v < 1) return `${(v * 24).toFixed(v * 24 >= 10 ? 0 : 1)} h`;
+    if (v < 10) return `${v.toFixed(1)} d`;
+    return `${Math.round(v)} d`;
   }
   // money, compact
   const a = Math.abs(v);
@@ -51,6 +57,22 @@ export function DistInput({ label, sub, value, onChange, unit, lo, hi, log = fal
   const toFrac = (v: number) => clamp(((log ? Math.log10(Math.max(v, lo)) : v) - Llo) / (Lhi - Llo), 0, 1);
   const toVal = (f: number) => { const x = Llo + clamp(f, 0, 1) * (Lhi - Llo); return log ? Math.pow(10, x) : x; };
 
+  const slider = (key: "min" | "mode" | "max", name: string) => {
+    const low = key === "min" ? lo : key === "mode" ? value.min : value.mode;
+    const high = key === "max" ? hi : key === "mode" ? value.max : value.mode;
+    return {
+      role: "slider", "aria-label": label + " · " + name,
+      "aria-valuemin": low, "aria-valuemax": high, "aria-valuenow": value[key],
+      "aria-valuetext": fmtVal(value[key], unit), title: name + " · " + fmtVal(value[key], unit),
+      onKeyDown: (e: React.KeyboardEvent) => {
+        const dir = ["ArrowUp", "ArrowRight"].includes(e.key) ? 1 : ["ArrowDown", "ArrowLeft"].includes(e.key) ? -1 : 0;
+        if (!dir && e.key !== "Home" && e.key !== "End") return;
+        e.preventDefault();
+        const v = dir ? toVal(toFrac(value[key]) + dir * (e.shiftKey ? 0.05 : 0.01)) : e.key === "Home" ? low : high;
+        onChange({ ...value, [key]: clamp(v, low, high) });
+      },
+    };
+  };
   const startDrag = (which: "min" | "mode" | "max") => (e: React.PointerEvent) => {
     e.preventDefault(); e.stopPropagation();
     const move = (ev: PointerEvent) => {
@@ -62,8 +84,8 @@ export function DistInput({ label, sub, value, onChange, unit, lo, hi, log = fal
       else r.mode = clamp(v, r.min, r.max);
       onChange(r);
     };
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   };
 
   // Grab the curve body and slide the WHOLE distribution left/right - min, mode
@@ -78,8 +100,8 @@ export function DistInput({ label, sub, value, onChange, unit, lo, hi, log = fal
       const d = clamp((ev.clientX - startX) / rect.width, -f0.min, 1 - f0.max);
       onChange({ ...value, min: toVal(f0.min + d), mode: toVal(f0.mode + d), max: toVal(f0.max + d) });
     };
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   };
 
   // Shape slider (optional, its own track so nothing overlaps): drag left for a
@@ -92,8 +114,8 @@ export function DistInput({ label, sub, value, onChange, unit, lo, hi, log = fal
   const startShapeDrag = (e: React.PointerEvent) => {
     e.preventDefault(); setLamFromX(e.clientX);
     const move = (ev: PointerEvent) => setLamFromX(ev.clientX);
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   };
 
   // PERT (beta) density polygon across the axis (figurative live preview). lambda
@@ -109,7 +131,16 @@ export function DistInput({ label, sub, value, onChange, unit, lo, hi, log = fal
   const tMode = span > 0 ? (mode - min) / span : 0.5;
   const peakVal = betaPdf(tMode) || 1;                          // normalise by the mode's density
   const peakFrac = clamp(lam / LAM_MAX, 0.14, 1);              // how tall to draw the apex
+  // A lognormal range draws its own curve: a Gaussian in log space, centred on the
+  // median, that does not stop at the outer points - the picture has to show the tail
+  // the reading promises, or the handles would look like the bounds they are not.
+  const ln = value.dist === "lognormal" && min > 0 && max > min ? lognormalOf(value) : null;
   const dens = (v: number) => {
+    if (ln) {
+      if (v <= 0) return 0;
+      const z = (Math.log(v) - ln.mu) / ln.sigma;
+      return Math.exp(-0.5 * z * z) * 0.85;
+    }
     if (span <= 0 || v < min || v > max) return 0;
     return (betaPdf((v - min) / span) / peakVal) * peakFrac;
   };
@@ -123,7 +154,9 @@ export function DistInput({ label, sub, value, onChange, unit, lo, hi, log = fal
     <div className="di">
       <div className="di-head">
         <span className="di-label">{label}{sub && <span className="di-sub"> · {sub}</span>}</span>
-        <span className="di-read mono">{fmtVal(min, unit)} · <b>{fmtVal(mode, unit)}</b> · {fmtVal(max, unit)}</span>
+        <span className="di-read mono" title={value.dist === "lognormal"
+          ? "5th percentile · median · 95th percentile of a lognormal - one draw in twenty falls outside"
+          : "minimum · most likely · maximum"}>{fmtVal(min, unit)} · <b>{fmtVal(mode, unit)}</b> · {fmtVal(max, unit)}{value.dist === "lognormal" && <span className="di-dist"> P5·P50·P95</span>}</span>
       </div>
       {presets && (
         <div className="di-presets">
@@ -138,9 +171,9 @@ export function DistInput({ label, sub, value, onChange, unit, lo, hi, log = fal
             <polygon points={poly} fill={accent} fillOpacity={0.18} stroke={accent} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
           </svg>
           <span className="di-range" style={{ left: `${fMin}%`, width: `${Math.max(0, fMax - fMin)}%`, background: `color-mix(in oklch, ${accent} 30%, transparent)` }} onPointerDown={startPan} title={tr('ui.distinput.drag-to-slide-the', 'Drag to slide the whole distribution')} />
-          <button type="button" className="di-h di-h-min" style={{ left: `${fMin}%`, borderColor: accent }} onPointerDown={startDrag("min")} aria-label="minimum" />
-          <button type="button" className="di-h di-h-mode" style={{ left: `${fMode}%`, background: accent }} onPointerDown={startDrag("mode")} aria-label="most likely" />
-          <button type="button" className="di-h di-h-max" style={{ left: `${fMax}%`, borderColor: accent }} onPointerDown={startDrag("max")} aria-label="maximum" />
+          <button type="button" className="di-h di-h-min" style={{ left: `${fMin}%`, borderColor: accent }} onPointerDown={startDrag("min")} {...slider("min", value.dist === "lognormal" ? "P5" : tr("ui.range.min", "minimum"))} />
+          <button type="button" className="di-h di-h-mode" style={{ left: `${fMode}%`, background: accent }} onPointerDown={startDrag("mode")} {...slider("mode", value.dist === "lognormal" ? "P50" : tr("ui.range.mode", "most likely"))} />
+          <button type="button" className="di-h di-h-max" style={{ left: `${fMax}%`, borderColor: accent }} onPointerDown={startDrag("max")} {...slider("max", value.dist === "lognormal" ? "P95" : tr("ui.range.max", "maximum"))} />
         </div>
       </div>
       {shape && (

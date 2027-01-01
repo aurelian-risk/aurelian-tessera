@@ -142,7 +142,7 @@ export async function decryptText(envelope: string, password: string): Promise<s
 //   "AEB1" | uint32 header length | JSON header | ciphertext
 //
 // The header is the envelope above with `ct` left out, which means `envelopeRecipients`
-// and the wrapping code are shared rather than written twice — the part that is easy to
+// and the wrapping code are shared rather than written twice - the part that is easy to
 // get subtly wrong exists once. The text envelopes are untouched: files already written
 // keep opening exactly as before.
 const MAGIC = "AEB1";
@@ -202,7 +202,7 @@ export async function encryptBytesToRecipients(data: Uint8Array, recipients: Rec
 }
 
 /** Open a binary envelope addressed to a key we hold. Null when it is not addressed to
- *  this key — a different thing from a wrong key, and it reads differently. */
+ *  this key - a different thing from a wrong key, and it reads differently. */
 export async function decryptBytesForKey(buf: Uint8Array, privateJwk: JsonWebKey, kid: string): Promise<Uint8Array | null> {
   const { header, ct } = unframe(buf);
   const list = header.to as { kid: string; epk: JsonWebKey; iv: string; ct: string }[] | undefined;

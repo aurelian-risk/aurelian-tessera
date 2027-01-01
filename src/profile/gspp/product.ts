@@ -7,6 +7,7 @@
 // A tessera was the tablet carrying the watchword, passed from sentry to sentry through
 // the night - and the single stone a mosaic is composed of. Both readings are the work:
 // the round that keeps watch, and the picture that only exists once the pieces are laid.
+import { t as tr } from "../../domain/i18n";
 import type { Product } from "../../domain/types";
 import { THEME } from "./theme";
 import { STYLES, REPORT_STYLES } from "./styles";
@@ -21,6 +22,7 @@ export const PRODUCT: Product = {
   // something no table here has.
   language: "de",
   mark: "Aurelian Tessera",
+  samplePlace: "grid",
   source: "github.com/aurelian-risk/aurelian-tessera",
   // The read-only view of the model is where a reader goes to see the BSI's own structure -
   // the practices, the class tree, which fields the publication fills. "Explore" says
@@ -35,8 +37,8 @@ export const PRODUCT: Product = {
     // an asset with nothing, as a file in the form the library is published in, for the
     // office that publishes it. They stand in the report as records like any other.
     id: "gspp-own-requirements",
-    label: "Send own requirements to the BSI",
-    hint: "OSCAL file to submit · STM.2.1.6",
+    get label() { return tr("ui.gspp.oscal", "Export own requirements for the BSI"); },
+    get hint() { return tr("ui.gspp.oscal-hint", "Download OSCAL for separate submission · STM.2.1.6"); },
     run: ownRequirementsOscal,
   }, {
     // The BSI has published no certification scheme for Grundschutz++, so this is the set
@@ -45,8 +47,8 @@ export const PRODUCT: Product = {
     // carries what those seven documents have no place for - the document control, the
     // change record with its integrity, the matrix, the chains.
     id: "gspp-reference-documents-html",
-    label: "Reference documents A.0-A.6",
-    hint: "rendered · print-ready · new tab",
+    get label() { return tr("ui.gspp.documents", "Reference documents A.0-A.6"); },
+    get hint() { return tr("ui.study.print", "rendered · print-ready · new tab"); },
     open: true,
     run: referenceDocumentsHtml,
   }],
@@ -69,6 +71,7 @@ export const PRODUCT: Product = {
     holder: "Bundesamt für Sicherheit in der Informationstechnik",
     licence: "CC BY-SA 4.0",
     url: "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek",
+    changesDe: "Aus OSCAL in das Datenmodell von Tessera übernommen. Parameter wurden in die Texte eingesetzt. Die Eigenschaft alt-identifier und im Modell nicht definierte Eigenschaften wurden ausgelassen.",
     changes: "read from OSCAL into this application's own structure; parameter placeholders resolved into the prose; the alt-identifier property and properties this taxonomy does not declare are not carried",
   }],
   // A security concept is read beside the BSI's own publication, so the tool is set the

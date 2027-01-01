@@ -105,7 +105,7 @@ export function SealPanel() {
                       {!known && <button className="btn ghost sm" onClick={() => { setPending({ kid: r.seal.kid, jwk: r.seal.jwk }); setField(""); setDialog("trust"); }}>{tr('ui.seal.name-it', 'Name it…')}</button>}
                     </div>
                     <div className="meta">
-                      {new Date(r.ts).toLocaleString()} · as “{r.editor || "—"}”
+                      {new Date(r.ts).toLocaleString()} · as “{r.editor || " - "}”
                       {r.verdict.payload ? ` · covers entries 1–${r.verdict.payload.seq}` : ""}
                       {r.verdict.changesSince > 0 ? ` · ${r.verdict.changesSince} change${r.verdict.changesSince === 1 ? "" : "s"} after it` : ""}
                       {r.verdict.coversCurrentState === true ? " · records unchanged since" : ""}
@@ -139,7 +139,7 @@ export function SealPanel() {
       {dialog === "trust" && pending && (
         <Modal title={tr('ui.seal.name-this-key', 'Name this key')} onClose={close}>
           <p className="meta">
-            {tr('ui.seal.compare-this-fingerprint-with', 'Compare this fingerprint with the one its owner gave you — by phone, in person, any route other than the file itself. Naming it here says you did.')}
+            {tr('ui.seal.compare-this-fingerprint-with', 'Compare this fingerprint with the one its owner gave you - by phone, in person, any route other than the file itself. Naming it here says you did.')}
           </p>
           <div className="sp-fp mono">{pending.kid}</div>
           <label className="field"><span>{tr('ui.seal.whose-key-is-it', 'Whose key is it?')}</span>
@@ -165,7 +165,7 @@ export function SealPanel() {
         <Modal title={tr('ui.seal.what-a-seal-proves', 'What a seal proves')} onClose={close} wide>
           <p><strong>{tr('ui.seal.it-proves-the-history', 'It proves the history.')}</strong> {tr('ui.seal.the-signature-covers-the', 'The signature covers the head of the change log, so every entry recorded before the seal is exactly what was signed. Altering any of it needs the private key.')}</p>
           <p><strong>{tr('ui.seal.it-does-not-prove', 'It does not prove when.')}</strong> {tr('ui.seal.a-signature-carries-no', 'A signature carries no time; whoever holds the key can date a seal as they like.')}</p>
-          <p><strong>{tr('ui.seal.it-does-not-prove-2', 'It does not prove who, on its own.')}</strong> {tr('ui.seal.it-proves-the-holder', 'It proves “the holder of this key”. Compare the fingerprint by another route, then name the key — after that, seals by it read as verified.')}</p>
+          <p><strong>{tr('ui.seal.it-does-not-prove-2', 'It does not prove who, on its own.')}</strong> {tr('ui.seal.it-proves-the-holder', 'It proves “the holder of this key”. Compare the fingerprint by another route, then name the key - after that, seals by it read as verified.')}</p>
           <p><strong>{tr('ui.seal.it-does-not-make', 'It does not make the content true.')}</strong> {tr('ui.seal.it-makes-its-author', 'It makes its author accountable for it.')}</p>
           <p className="meta">{tr('ui.seal.anyone-can-check-a', 'Anyone can check a seal without this application: it is a JWS (ES256), and the public key travels with it.')}</p>
           <div className="modal-acts"><button className="btn primary" onClick={close}>{tr('ui.seal.close', 'Close')}</button></div>

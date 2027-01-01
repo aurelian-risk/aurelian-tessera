@@ -28,7 +28,7 @@
 //    written into it, and vocab-sync can re-derive the lists below. A list without the
 //    declaration is a copy that ages in silence.
 import { TACTICS as ATTACK_TACTICS } from "../../domain/mitre";
-import type { Taxonomy } from "../../domain/types";
+import type { FieldDef, Taxonomy } from "../../domain/types";
 import { EFFECT_CLASSES } from "../../domain/controls";
 import { VOCABULARY, VOCABULARY_SOURCE } from "./vocabulary.generated";
 import { CATEGORY_EN, PRACTICE_EN, VALUE_EN, labelsFor } from "./terms";
@@ -82,8 +82,19 @@ const TACTICS = [...ATTACK_TACTICS];
 /** Bumped whenever this taxonomy grows in a way stored studies should pick up (see
  *  reconcileTaxonomy). 3 moved the tactics to ATT&CK v19 and gave the measure its ATT&CK
  *  mitigations - which a stored taxonomy did not receive, since fields were not topped up
- *  then. 4 tops them up, and gives the audit the field its check asks for (PERF.3.2.2). */
-export const TAXONOMY_SCHEMA_VERSION = 4;
+ *  then. 4 tops them up, and gives the audit the field its check asks for (PERF.3.2.2).
+ *  5 lets an attack step name the loss events it leads to and a record say why it is out of
+ *  scope. Both are optional: a study written before loads unchanged. */
+export const TAXONOMY_SCHEMA_VERSION = 5;
+
+/** Out of scope says that a record does not count, not why - and "next cycle" is a
+ *  different answer from "never". The analysis objects only: a requirement states its own
+ *  reason in its rationale (STM.2.1.5), and a measure is in use or it is not. */
+const SCOPE_REASON: FieldDef = {
+  key: "scope_reason", label: "Reason out of scope", type: "enum", options: ["deferred", "rejected", "not applicable"],
+  column: false, onlySetBack: true,
+  help: "Why this record is out of scope: deferred to a later cycle, looked at and rejected, or not applicable here. Asked only while it is out of scope.",
+};
 
 export const DEFAULT_TAXONOMY: Taxonomy = {
   schemaVersion: TAXONOMY_SCHEMA_VERSION,
@@ -541,12 +552,12 @@ export const DEFAULT_TAXONOMY: Taxonomy = {
     // practitioner works a step, and each step is carried by one ISMS practice. Risk sits
     // where the method puts it - a branch out of the requirements analysis, entered on a
     // trigger, not a stage everyone passes through.
-    { key: "gc", label: "Scope and Planning", short: "Scope", description: "Step 1 - the institution's context, the scope, the roles, and the protection need of its business processes (practice GC)", color: "var(--gs-governance)" },
-    { key: "stm", label: "Requirements Analysis", short: "Requirements", description: "Step 2 - the information domain, its assets, their target-object categories, and the requirement package that follows (practice STM)", color: "var(--gs-structure)" },
-    { key: "risk", label: "Risk Consideration", short: "Risk", description: "The branch out of step 2, entered on one of four triggers: a high protection need, a security level lowered, a requirement left unimplemented, or an asset the catalogue does not cover", color: "var(--gs-risk)" },
-    { key: "ums", label: "Implementation", short: "Implementation", description: "Step 3 - implementation status, measures, owners and dates (practice UMS)", color: "var(--gs-implementation)" },
-    { key: "perf", label: "Monitoring", short: "Monitoring", description: "Step 4 - metrics, audits and effectiveness (practice PERF)", color: "var(--gs-monitoring)" },
-    { key: "vrb", label: "Improvement", short: "Improvement", description: "Step 5 - nonconformities and corrective action (practice VRB)", color: "var(--gs-improvement)" },
+    { key: "gc", label: "Scope and Planning", short: "Scope", description: "Step 1 - the institution's context, the scope, the roles, and the protection need of its business processes (practice GC)", color: "var(--gs-governance)", symbol: "M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5" },
+    { key: "stm", label: "Requirements Analysis", short: "Requirements", description: "Step 2 - the information domain, its assets, their target-object categories, and the requirement package that follows (practice STM)", color: "var(--gs-structure)", symbol: "M5 3h11l3 3v15H5z M8 9h8 M8 13h8 M8 17h5" },
+    { key: "risk", label: "Risk Consideration", short: "Risk", description: "The branch out of step 2, entered on one of four triggers: a high protection need, a security level lowered, a requirement left unimplemented, or an asset the catalogue does not cover", color: "var(--gs-risk)", symbol: "M12 3l10 18H2z M12 10v5 M12 17.5v.5" },
+    { key: "ums", label: "Implementation", short: "Implementation", description: "Step 3 - implementation status, measures, owners and dates (practice UMS)", color: "var(--gs-implementation)", symbol: "M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8.5 11.5l2.5 2.5 5-5" },
+    { key: "perf", label: "Monitoring", short: "Monitoring", description: "Step 4 - metrics, audits and effectiveness (practice PERF)", color: "var(--gs-monitoring)", symbol: "M3 20h18 M6 17v-5 M11 17V7 M16 17v-8 M20 17V4" },
+    { key: "vrb", label: "Improvement", short: "Improvement", description: "Step 5 - nonconformities and corrective action (practice VRB)", color: "var(--gs-improvement)", symbol: "M20 12a8 8 0 1 1-2.5-5.8 M20 3v4h-4" },
     // No "quant" group: the monetary loss expectation is a feature of Aurelian Lite.
     // GS++ leaves the risk method open (STM.4.1) and this product answers it
     // qualitatively - attack chain, coverage, treatment matrix. See QUANT_GROUP.
@@ -596,6 +607,7 @@ export const DEFAULT_TAXONOMY: Taxonomy = {
           help: "Why this class and not another. Whoever checks the package reads this to see whether the choice holds. (Leitfaden 3.4.2)" },
         { key: "scope", label: "In scope", type: "enum", options: ["out of scope", "in scope"], toggle: true,
           help: "Whether this record is part of the perimeter under analysis. Out of scope keeps the record and its judgement, and takes it out of every count, chart and figure." },
+        SCOPE_REASON,
       ],
     },
     {
@@ -608,6 +620,7 @@ export const DEFAULT_TAXONOMY: Taxonomy = {
         { key: "severity", label: "Severity", type: "scale", scaleLabels: GRAVITY },
         { key: "scope", label: "In scope", type: "enum", options: ["out of scope", "in scope"], toggle: true,
           help: "Whether this record is part of the perimeter under analysis. Out of scope keeps the record and its judgement, and takes it out of every count, chart and figure." },
+        SCOPE_REASON,
       ],
     },
     {
@@ -738,6 +751,7 @@ export const DEFAULT_TAXONOMY: Taxonomy = {
         { key: "relevance", label: "Relevance", type: "scale", scaleLabels: SCALE },
         { key: "scope", label: "In scope", type: "enum", options: ["out of scope", "in scope"], toggle: true,
           help: "Whether this record is part of the perimeter under analysis. Out of scope keeps the record and its judgement, and takes it out of every count, chart and figure." },
+        SCOPE_REASON,
       ],
     },
     {
@@ -752,6 +766,7 @@ export const DEFAULT_TAXONOMY: Taxonomy = {
         { key: "gravity", label: "Impact", type: "scale", scaleLabels: GRAVITY },
         { key: "scope", label: "In scope", type: "enum", options: ["out of scope", "in scope"], toggle: true,
           help: "Whether this record is part of the perimeter under analysis. Out of scope keeps the record and its judgement, and takes it out of every count, chart and figure." },
+        SCOPE_REASON,
       ],
     },
     {
@@ -772,6 +787,7 @@ export const DEFAULT_TAXONOMY: Taxonomy = {
         { key: "difficulty", label: "Skill required", type: "scale", scaleLabels: SCALE },
         { key: "scope", label: "In scope", type: "enum", options: ["out of scope", "in scope"], toggle: true,
           help: "Whether this record is part of the perimeter under analysis. Out of scope keeps the record and its judgement, and takes it out of every count, chart and figure." },
+        SCOPE_REASON,
       ],
     },
     {
@@ -786,9 +802,12 @@ export const DEFAULT_TAXONOMY: Taxonomy = {
         { key: "tactic", label: "Tactic", type: "enum", options: TACTICS },
         { key: "technique", label: "Technique", type: "text" , column: false },
         { key: "targets_asset", label: "Asset attacked", type: "ref", refType: "supporting_asset", relation: "attacks" },
+        { key: "leads_to", label: "Leads to", type: "multiref", refType: "feared_event", relation: "leads to", column: false,
+          help: "The loss events that occur once this step succeeds. Set it where one attack does more than one kind of damage: the chain forks, or one damage comes before another. Left empty everywhere, the chain ends in the loss event of its threat scenario." },
         { key: "predecessors", label: "Preceded by", type: "multiref", refType: "kill_chain_step", relation: "requires" , column: false },
         { key: "scope", label: "In scope", type: "enum", options: ["out of scope", "in scope"], toggle: true,
           help: "Whether this record is part of the perimeter under analysis. Out of scope keeps the record and its judgement, and takes it out of every count, chart and figure." },
+        SCOPE_REASON,
       ],
     },
 
@@ -806,6 +825,7 @@ export const DEFAULT_TAXONOMY: Taxonomy = {
         { key: "justification", label: "Rationale", type: "textarea", help: "You do not list measures here. A measure acts on an attack step, and the residual risk follows from that." },
         { key: "scope", label: "In scope", type: "enum", options: ["out of scope", "in scope"], toggle: true,
           help: "Whether this record is part of the perimeter under analysis. Out of scope keeps the record and its judgement, and takes it out of every count, chart and figure." },
+        SCOPE_REASON,
       ],
     },
 

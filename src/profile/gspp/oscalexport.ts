@@ -20,6 +20,7 @@
 // and is not a relation goes back out under its own key. A field added to the taxonomy
 // tomorrow is exported without this file being touched.
 import type { EntityRecord, EntityTypeDef, Study, Taxonomy } from "../../domain/types";
+import { t as tr } from "../../domain/i18n";
 import { slug } from "../../domain/persistence";
 
 /** The origin that means "written because the catalogue reaches this asset with nothing". */
@@ -77,12 +78,12 @@ export function ownRequirementsOscal(
   tax: Taxonomy, study: Study,
 ): { filename: string; text: string } | { nothing: string } {
   const type = tax.entityTypes.find((t) => t.key === "requirement");
-  if (!type) return { nothing: "this taxonomy declares no requirements" };
+  if (!type) return { nothing: tr("ui.gspp.no-req", "this taxonomy declares no requirements") };
 
   const own = study.entities.filter(
     (e) => e.type === "requirement" && text(e, "herkunft") === ASSET_GAP);
   if (!own.length) {
-    return { nothing: "nothing to deliver yet - no requirement of your own for an asset the catalogue does not reach (STM.2.1.6)" };
+    return { nothing: tr("ui.gspp.no-own", "nothing to deliver yet - no requirement of your own for an asset the catalogue does not reach (STM.2.1.6)") };
   }
 
   const now = new Date().toISOString();

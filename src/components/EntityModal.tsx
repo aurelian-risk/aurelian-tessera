@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0 · Copyright (c) Aurelian-Risk
-// Large popup for viewing + editing a single entity — the same fields as the
+// Large popup for viewing + editing a single entity - the same fields as the
 // workshop table's editor, plus its incoming relationships. Fixed header and
 // footer, scrollable body, so nothing is ever cut off.
-import { useEffect, useState } from "react";
-import { t as tr } from "../domain/i18n";
+import { useEffect, useId, useRef, useState } from "react";
+import { getLanguage, t as tr } from "../domain/i18n";
 import { createPortal } from "react-dom";
 import type { EntityRecord, EntityTypeDef, FieldValue, Study, Taxonomy } from "../domain/types";
-import { emptyValues, fieldHelp, fieldLabel, fieldRelation, getType, recordTitle, refFields, typeLabel, validateRecord } from "../domain/taxonomy";
+import { emptyValues, fieldHelp, fieldLabel, fieldRelation, getType, isSetBackIn, recordTitle, refFields, typeLabel, missingFields } from "../domain/taxonomy";
 import { stepFields, predecessorCandidates } from "../domain/killchain";
 import { useStore } from "../domain/store";
 import { getEditor, setEditor } from "../domain/audit";
@@ -19,7 +19,26 @@ export function EntityModal({ type, tax, study, record, onClose, onBack, backLab
 }) {
   const { addEntity, updateEntity, deleteEntity } = useStore();
   const [draft, setDraft] = useState<Record<string, FieldValue>>(() => record ? { ...record.values } : { ...emptyValues(type), ...(initialValues ?? {}) });
-  const [error, setError] = useState<string | null>(null);
+  const de = getLanguage() === "de";
+  const prefix = useId();
+  const dialog = useRef<HTMLDivElement>(null);
+  const [attempted, setAttempted] = useState(false);
+  const missing = missingFields(type,draft);
+  useEffect(() => {
+    dialog.current?.querySelectorAll<HTMLElement>(".field[role=group]").forEach(group => {
+      const field = type.fields.find(f => group.id === prefix + f.key);
+      const input = group.querySelector<HTMLElement>("input,textarea,select");
+      if (!input || !field) return;
+      input.setAttribute("aria-labelledby",prefix+"label-"+field.key);
+      if (field.required) input.setAttribute("aria-required","true");
+      input.setAttribute("aria-invalid",String(attempted && missing.includes(field)));
+    });
+  }, [type, prefix, attempted, missing]);
+  const goToField = (key:string) => {
+    const el = document.getElementById(prefix + key);
+    el?.scrollIntoView({block:"center"});
+    el?.querySelector<HTMLElement>("input,textarea,select,button")?.focus({preventScroll:true});
+  };
   const [refRec, setRefRec] = useState<EntityRecord | null>(null);
   const [editor, setEditorName] = useState(getEditor());
   const [note, setNote] = useState("");
@@ -31,6 +50,13 @@ export function EntityModal({ type, tax, study, record, onClose, onBack, backLab
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [onClose, onBack, refRec]);
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    const node = dialog.current;
+    node?.querySelector<HTMLElement>(".field input, .field textarea, .field select, .field button")?.focus({preventScroll:true});
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus({preventScroll:true}); };
+  }, []);
 
   const refOptions = (typeKey: string): RefOption[] =>
     study.entities.filter((e) => e.type === typeKey && e.id !== record?.id)
@@ -64,8 +90,11 @@ export function EntityModal({ type, tax, study, record, onClose, onBack, backLab
   };
 
   const save = () => {
-    const err = validateRecord(type, draft);
-    if (err) { setError(err); return; }
+    if (missing.length) {
+      setAttempted(true);
+      goToField(missing[0].key);
+      return;
+    }
     setEditor(editor);                                   // remembered for next time; read by the store
     const comment = note.trim() || undefined;
     if (record) updateEntity(record.id, draft, comment);
@@ -87,12 +116,39 @@ export function EntityModal({ type, tax, study, record, onClose, onBack, backLab
     }
   }
 
-  const patch = (key: string, v: FieldValue) => setDraft((d) => ({ ...d, [key]: v }));
+  // A reference whose target belongs to something this record names as well: a scenario's
+  // objective belongs to a risk source, and the scenario names the source. Only the source's
+  // own objectives are offered then, choosing one names the source, and changing the source
+  // lets go of an objective that is not its.
+  const owned = type.fields.flatMap((f) => {
+    if (f.type !== "ref" || !f.refType) return [];
+    for (const back of getType(tax, f.refType)?.fields ?? []) {
+      const own = back.type === "ref" && back.required ? type.fields.find((g) => g !== f && g.type === "ref" && g.refType === back.refType) : undefined;
+      if (own) return [{ field: f.key, owner: own.key, back: back.key }];
+    }
+    return [];
+  });
+  const ownerOf = (id: FieldValue, back: string): FieldValue => study.entities.find((e) => e.id === id)?.values[back] ?? null;
+  const patch = (key: string, v: FieldValue) => setDraft((d) => {
+    const next = { ...d, [key]: v };
+    for (const o of owned) {
+      if (key === o.field && v && !next[o.owner]) next[o.owner] = ownerOf(v, o.back);
+      if (key === o.owner && next[o.field] && ownerOf(next[o.field], o.back) !== v) next[o.field] = null;
+    }
+    return next;
+  });
+  const optionsFor = (f: { key: string }) => {
+    const o = owned.find((x) => x.field === f.key), owner = o && draft[o.owner];
+    if (!o || !owner) return refOptions;
+    // One already set stays in the list even where it belongs elsewhere: an imported record
+    // should show its contradiction, not an empty field.
+    return (typeKey: string) => refOptions(typeKey).filter((x) => x.id === draft[f.key] || ownerOf(x.id, o.back) === owner);
+  };
 
   // B+ kill-chain predecessors: constrained, grouped candidate list (intra = earlier
   // steps of this scenario; cross = cascade from other scenarios; cycle-closing hidden).
   // Stored values that no longer qualify (e.g. legacy) are appended so their chips still
-  // resolve — they're tolerated on read, only new picks are constrained.
+  // resolve - they're tolerated on read, only new picks are constrained.
   const sf = stepFields(type);
   const predOptions = (): RefOption[] => {
     if (!sf) return [];
@@ -111,24 +167,34 @@ export function EntityModal({ type, tax, study, record, onClose, onBack, backLab
   return (<>
     {createPortal(
     <div className="overlay" onMouseDown={onClose}>
-      <div className="modal-lg" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal-lg form-dialog" ref={dialog} role="dialog" aria-modal="true" aria-labelledby={prefix+"title"}
+        onKeyDown={e=>{
+          if ((e.ctrlKey || e.metaKey) && e.key==="Enter" && !refRec) {e.preventDefault();save();}
+          if (e.key!=="Tab" || refRec) return;
+          const fields=Array.from(dialog.current!.querySelectorAll<HTMLElement>("button,input,textarea,select,[tabindex='0']")).filter(el=>el.tabIndex>=0 && !el.matches(":disabled") && el.getClientRects().length);
+          if (e.target === fields[e.shiftKey?0:fields.length-1]) {e.preventDefault();fields[e.shiftKey?fields.length-1:0]?.focus();}
+        }} onMouseDown={(e) => e.stopPropagation()}>
         <header className="modal-lg-head">
           {onBack && <button className="btn ghost sm em-back" onClick={onBack} title={tr('ui.entity.back', 'Back')}>‹ {backLabel ?? "Back"}</button>}
           <div style={{ flex: 1 }}>
             <div className="dialog-sub" style={{ margin: 0 }}>{typeLabel(type)}</div>
-            <h2 style={{ fontSize: 19 }}>{record ? recordTitle(type, record) : `New ${typeLabel(type)}`}</h2>
+            <h2 id={prefix+"title"} style={{ fontSize: 19 }}>{record ? recordTitle(type, record) : de ? typeLabel(type)+" anlegen" : `New ${typeLabel(type)}`}</h2>
             {record?.source && <div className="ent-source" title={tr('ui.entity.extracted-from-this-source', 'Extracted from this source')}><Icon.doc /> {record.source}</div>}
           </div>
           <button className="btn ghost sm" onClick={onClose} aria-label={tr('ui.entity.close', 'Close')}><Icon.close /></button>
         </header>
 
         <div className="modal-lg-body">
+          {type.fields.some(f=>f.required) && <p className="required-note">{de?"* Pflichtfeld":"* Required field"}</p>}
           <div className="form-grid">
-            {type.fields.map((f) => (
-              <div className={"field" + (f.type === "textarea" || f.type === "multiref" ? " span2" : "")} key={f.key}>
-                <label>{fieldLabel(f, type)}{f.required && <span style={{ color: "var(--color-state-error)" }}> *</span>}</label>
-                <FieldInput field={f} type={type} value={draft[f.key] ?? null} onChange={(v) => patch(f.key, v)} refOptions={refOptions} siblings={draft} suggested={f.type === "ref" ? suggestedFor(f) : undefined} multirefOptions={sf && f.key === sf.predField.key ? predOptions() : undefined} />
-                {f.help && <span className="hint">{fieldHelp(f, type)}</span>}
+            {type.fields.filter((f) => !f.onlySetBack || isSetBackIn(type, { ...(record ?? { id: "", type: type.key, createdAt: "", updatedAt: "" }), values: draft })).map((f) => (
+              <div className={"field" + (f.type === "textarea" || f.type === "multiref" ? " span2" : "")} key={f.key}
+                id={prefix+f.key} role="group" aria-labelledby={prefix+"label-"+f.key}
+                data-invalid={attempted && missing.includes(f)}>
+                <label id={prefix+"label-"+f.key} onClick={()=>goToField(f.key)}>{fieldLabel(f, type)}{f.required && <span style={{ color: "var(--color-state-error)" }}> *</span>}</label>
+                <FieldInput field={f} type={type} value={draft[f.key] ?? null} onChange={(v) => patch(f.key, v)} refOptions={optionsFor(f)} siblings={draft} suggested={f.type === "ref" ? suggestedFor(f) : undefined} multirefOptions={sf && f.key === sf.predField.key ? predOptions() : undefined} />
+                {attempted && missing.includes(f) && <span className="field-error">{de?"Bitte ausfüllen.":"Please complete this field."}</span>}
+                {fieldHelp(f, type) && <span className="hint">{fieldHelp(f, type)}</span>}
               </div>
             ))}
           </div>
@@ -151,21 +217,24 @@ export function EntityModal({ type, tax, study, record, onClose, onBack, backLab
 
           <div className="audit-row">
             <label className="audit-fld"><span className="audit-k">{tr('ui.entity.editor', 'Editor')}</span>
-              <input value={editor} onChange={(e) => setEditorName(e.target.value)} placeholder="your name" />
+              <input value={editor} onChange={(e) => setEditorName(e.target.value)} placeholder={de?"Ihr Name":"Your name"} />
             </label>
             <label className="audit-fld"><span className="audit-k">{tr('ui.entity.change-note', 'Change note')} <span className="hint">optional</span></span>
-              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="why this change" />
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={de?"Grund der Änderung":"Reason for this change"} />
             </label>
           </div>
 
-          {error && <div className="guide warn" style={{ marginTop: 14 }}>{error}</div>}
+
         </div>
 
         <footer className="modal-lg-foot">
+          {attempted && missing.length>0 && <div role="alert" className="form-missing">
+            <button type="button" onClick={()=>goToField(missing[0].key)}>{de?"Pflichtfeld ausfüllen":"Complete required field"} · {fieldLabel(missing[0],type)}</button>
+          </div>}
           {record && <button className="btn ghost danger" onClick={remove}><Icon.trash /> {tr('ui.entity.delete', 'Delete')}</button>}
           <span style={{ flex: 1 }} />
           <button className="btn ghost" onClick={onClose}>{tr('ui.entity.cancel', 'Cancel')}</button>
-          <button className="btn primary" onClick={save}>{record ? "Save" : "Create"}</button>
+          <button className="btn primary" aria-keyshortcuts="Control+Enter Meta+Enter" title={de?"Speichern (Strg/⌘ + Enter)":"Save (Ctrl/⌘ + Enter)"} onClick={save}>{record ? tr("ui.entity.save", "Save") : tr("ui.entity.create", "Create")}</button>
         </footer>
       </div>
     </div>,

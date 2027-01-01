@@ -112,6 +112,7 @@ export function SearchSheet({ tax, study, state, onState, onGoto, onClose }:
   const setGroups = (groups: string[]) => onState({ ...state, groups });
   const setTypes = (types: string[]) => onState({ ...state, types });
   const [rec, setRec] = useState<EntityRecord | null>(null);
+  const [showTypes, setShowTypes] = useState(false);
   const [cursor, setCursor] = useState(0);
   // The one row that is unfolded. One at a time: a list where three previews are open is
   // the grid this replaced.
@@ -175,7 +176,7 @@ export function SearchSheet({ tax, study, state, onState, onGoto, onClose }:
         <div className="gs-head">
           <Icon.search />
           <input ref={box} type="search" className="gs-input" value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr("ui.search.placeholder", "Search this study - every workshop, every record")}
+            placeholder={tr("ui.search.placeholder", "Search this study")}
             aria-label={tr("ui.search.aria", "Search the study")} />
           <span className="gs-count">
             {query.trim() ? tn("ui.search.n-hits", counts.total, "{0} hit", "{0} hits") : ""}
@@ -192,7 +193,10 @@ export function SearchSheet({ tax, study, state, onState, onGoto, onClose }:
             </button>
           ))}
           {present.length > 1 && <span className="gs-sep" aria-hidden />}
-          {present.length > 1 && present.map((t) => (
+          {present.length > 1 && <button className="gs-chip" aria-expanded={showTypes} onClick={() => setShowTypes(!showTypes)}>
+            {tr("ui.search.types", "Record types")} {showTypes ? "−" : "+"}
+          </button>}
+          {present.length > 1 && present.filter(t => showTypes || types.includes(t.key)).map((t) => (
             <button key={t.key} className={"gs-chip plain" + (types.includes(t.key) ? " on" : "")}
               onClick={() => toggle(types, setTypes, t.key)}>
               {typeLabel(t)}<span className="gs-n">{counts.types.get(t.key) ?? 0}</span>

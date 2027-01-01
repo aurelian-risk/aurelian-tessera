@@ -7,7 +7,7 @@
 // the local walk because it wants one member and stops.
 //
 // The writer exists for one reason: an export that carries the SOURCE FILES. A study
-// references documents, and until now only their extracted text was kept — so a study
+// references documents, and until now only their extracted text was kept - so a study
 // handed to somebody else arrived without the PDFs it argues from. Base64 in the JSON was
 // the alternative and is a bad one: it costs a third of the size again, and it turns a
 // diffable text export into a wall of characters.
@@ -16,14 +16,14 @@
 // member rather than by guessing from its name: a PDF is usually already compressed, and
 // deflating it again spends time to gain nothing.
 //
-// No app dependencies, so it can be bundled and unit-tested on its own — scripts/zip-test.mjs.
+// No app dependencies, so it can be bundled and unit-tested on its own - scripts/zip-test.mjs.
 
 export interface ZipEntry {
   name: string;
   /** Bytes as they are to be stored. */
   data: Uint8Array;
   /** Modification time; the ZIP clock has 2-second resolution. Defaults to the epoch, so
-   *  the same input produces the same archive — a deterministic export stays diffable. */
+   *  the same input produces the same archive - a deterministic export stays diffable. */
   date?: Date;
 }
 
@@ -57,7 +57,7 @@ export function crc32(bytes: Uint8Array): number {
 }
 
 /** MS-DOS date/time, which is what the format stores. Two-second resolution, and years
- *  before 1980 cannot be expressed — those are clamped rather than written as garbage. */
+ *  before 1980 cannot be expressed - those are clamped rather than written as garbage. */
 function dosTime(d: Date): { time: number; date: number } {
   const y = Math.max(1980, d.getUTCFullYear());
   return {

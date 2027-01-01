@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: MPL-2.0 · Copyright (c) Aurelian-Risk
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { t as tr, tn } from "../domain/i18n";
+import { createPortal } from "react-dom";
+import { getLanguage, t as tr, tn } from "../domain/i18n";
 import { Sentence } from "./Sentence";
 import type { EntityRecord, EntityTypeDef, FieldDef, FieldType, FieldValue, Study, Taxonomy } from "../domain/types";
-import { columnFields, fieldLabel, fieldRelation, getType, inForce, isSetBack, optionLabel, recordTitle, refFields, scaleLabel, scaleMax, setBackBlocked, titleField, typeLabel, typeLabelPlural, typeNameOf } from "../domain/taxonomy";
-import { foldScope, getFolds, getHiddenColumns, setFolds, setHiddenColumns } from "../domain/viewstate";
+import { columnFields, fieldLabel, fieldRelation, getType, inForce, isSetBack, isSetBackIn, optionLabel, optionLabels, recordTitle, refFields, scaleLabel, scaleMax, setBackBlocked, titleField, typeLabel, typeLabelPlural, typeNameOf } from "../domain/taxonomy";
+import { registerMode, foldScope, getFolds, getHiddenColumns, setFolds, setHiddenColumns } from "../domain/viewstate";
 import { scopeChange, deleteChange } from "../domain/scope";
 import { isCatalogTarget } from "../domain/catalog";
 import { TableTools, refTypeLabel, useNameOf, useTableFilter } from "./TableTools";
 import { useStore } from "../domain/store";
 import { ChangeHistoryModal, IntegrityBadge } from "./ChangeHistoryModal";
 import { deletedRefs, entryOf } from "../domain/audit";
+import { ratesThreat, threatColumns, THREAT_FIELDS, thresholdsOf, threatLevel, zoneOf, type ZoneThresholds } from "../domain/ecosystem";
+import { ThreatBadge } from "./ThreatMap";
 import { EntityModal } from "./EntityModal";
+import { RichText } from "./RichText";
+import { scaleColor } from "../domain/viz";
 import { Icon, Overlay, ScaleBadge, ScaleBars, useDismissOnEscape } from "./ui";
 import { useHScrollMember, useHeightVar } from "./HScroll";
-
-const clip = (s: string, n = 90) => (s.length > n ? s.slice(0, n) + "…" : s);
 
 /** Records shown per incoming relation before the rest fold behind a "+n more". */
 const BACKREF_PREVIEW = 12;
@@ -56,11 +59,12 @@ const COL_WIDTH: Record<FieldType, number> = {
   // measures 130px at the cell's 11px, and a pill that has to wrap is a pill that
   // reads as broken - so the column carries the word this product's own lists hold.
   enum: 156,
+  multienum: 164,  // two words and a count
   scale: 148,      // bars plus the longest scale label
   text: 156,
   textarea: 156,   // never a column today (columnFields drops it), sized for completeness
   ref: 156,        // one chip
-  multiref: 164,   // two chips and a "+n", each chip clipped to a readable stub
+  multiref: 164,   // two chips and a "+n", wrapped within the cell
 };
 /** The floor for the name column, and the only thing the table's minimum adds to the sum of
  *  its value columns. Nothing is reserved for a trailing spacer: there is none. */
@@ -70,8 +74,13 @@ const COL_WIDTH: Record<FieldType, number> = {
    same 75 titles wrap either way, and every register is 12px shorter. Below that the count
    climbs (300/12 → 89), which is where "no new line breaks" stops being true. */
 const NAME_MIN = 308;
+// Short register values should not force all peer tables to the width of prose.
+const registerWidth = (c: FieldDef) => {
+  const widths: Record<string, number> = { ref_id: 114, modal_verb: 104, sec_level: 141, umsetzung: 115, scope: 138 };
+  return widths[c.key] ?? COL_WIDTH[c.type];
+};
 const tableMinWidth = (cols: FieldDef[]) =>
-  NAME_MIN + cols.reduce((w, c) => w + COL_WIDTH[c.type], 0);
+  NAME_MIN + cols.reduce((w, c) => w + registerWidth(c), 0);
 /** ...and it is the WORKSHOP's minimum, not this register's.
  *
  *  A minimum per register is why the tables of one workshop stopped lining up: the widest
@@ -81,13 +90,15 @@ const tableMinWidth = (cols: FieldDef[]) =>
  *  every window size, and below it they all scroll. The cost is that a register of three
  *  columns keeps the width of one with six; that is the trade, and the alignment is what it
  *  is taken for. */
+/** One of the method's four ratings: a figure and its bars; the words are the tooltip. */
+const RATING_WIDTH = 126;
 const groupMinWidth = (tax: Taxonomy, group: string | undefined, cols: FieldDef[]) => {
   const peers = tax.entityTypes.filter((t) => (t.group ?? "") === (group ?? ""));
   return Math.max(tableMinWidth(cols), ...peers.map((t) => tableMinWidth(columnFields(t))));
 };
 
 
-function FieldValueView({ field, value, tax, study, type, recordId, onOpen, onToggle, toggleBlocked }:
+function FieldValueView({ field, value, tax, study, type, recordId, onOpen, onToggle, toggleBlocked, reason }:
   { field: FieldDef; value: FieldValue; tax: Taxonomy; study: Study;
     /** The type the field belongs to. A field key is not unique - five types here declare a
      *  `status`, each with its own options - so a value reading has to be looked up under the
@@ -96,7 +107,9 @@ function FieldValueView({ field, value, tax, study, type, recordId, onOpen, onTo
     onOpen?: (id: string) => void;
     onToggle?: (field: FieldDef, next: string) => void;
     /** Why the switch may not be flipped right now, if it may not - see setBackBlocked. */
-    toggleBlocked?: string | null }) {
+    toggleBlocked?: string | null;
+    /** Why the record is out of scope, where it says so. */
+    reason?: string }) {
   // A reference whose target was deleted leaves a hole: the field is emptied and the record
   // reads as if it never pointed anywhere. The log still knows what stood there, so the gap
   // is shown rather than left silent - in the colour of something that is gone, not of
@@ -124,12 +137,15 @@ function FieldValueView({ field, value, tax, study, type, recordId, onOpen, onTo
         // one IN is never in conflict with anything.
         const blocked = on ? toggleBlocked ?? null : null;
         return (
+          <>
           <button className={"cell-toggle" + (on ? " on" : "") + (blocked ? " locked" : "")}
             disabled={!!blocked}
             title={blocked ?? `${optionLabel(field, field.options[on ? 0 : 1], type)} instead`}
             onClick={(e) => { e.stopPropagation(); if (!blocked) onToggle(field, field.options![on ? 0 : 1]); }}>
             {optionLabel(field, field.options[on ? 1 : 0], type)}
           </button>
+          {!on && reason && <div className="hint scope-why">{reason}</div>}
+          </>
         );
       }
       // A two-state field is never unset. Silence means the first state is NOT in force -
@@ -142,11 +158,17 @@ function FieldValueView({ field, value, tax, study, type, recordId, onOpen, onTo
           return <span className="badge" title={shown}>{shown}</span>; }
       return value ? <span className="badge" title={optionLabel(field, String(value), type)}>{optionLabel(field, String(value), type)}</span> : <span className="hint"> - </span>;
     }
+    case "multienum": {
+      const picked = Array.isArray(value) ? (value as string[]) : [];
+      if (!picked.length) return <span className="hint"> - </span>;
+      return <div className="multi" title={optionLabels(field, picked, type)}>
+        {picked.map((o) => <span className="badge" key={o}>{optionLabel(field, o, type)}</span>)}</div>;
+    }
     case "scale": {
       // Not rated is not the lowest rating. Drawn as step 1, a feared event nobody has judged
       // yet read "negligible" - and an unset strength read "weak" beside a quantification
       // that takes it as very strong.
-      if (typeof value !== "number") return <span className="hint">—</span>;
+      if (typeof value !== "number") return <span className="hint"> - </span>;
       const v = value;
       return <ScaleBadge value={v} max={scaleMax(field)} label={scaleLabel(field, v, type)} positive={field.polarity === "positive"} />;
     }
@@ -168,7 +190,7 @@ function FieldValueView({ field, value, tax, study, type, recordId, onOpen, onTo
       );
     }
     default:
-      return <span>{clip(String(value ?? ""), 60) || <span className="hint"> - </span>}</span>;
+      return <span>{String(value ?? "") || <span className="hint"> - </span>}</span>;
   }
 }
 
@@ -191,6 +213,25 @@ function dimPredicate(tax: Taxonomy, typeKey: string): (r: EntityRecord) => bool
  *  back does not silently lay every thousand-row register out again. */
 const folded = new Set<string>();
 
+function Rating({ field, type, value }: { field: FieldDef; type: EntityTypeDef; value: FieldValue }) {
+  if (typeof value !== "number") return <span className="hint"> - </span>;
+  const max = scaleMax(field), label = `${value}/${max} · ${scaleLabel(field, value, type)}`;
+  return (
+    <span className="rate" title={label} aria-label={label}>
+      <span className="rate-n">{value}</span>
+      <span className="scale">{Array.from({ length: max }, (_, i) => (
+        <i key={i} className={i < value ? "on" : ""} style={{ ["--sev" as string]: scaleColor(value, max, field.polarity === "positive") }} />))}</span>
+    </span>
+  );
+}
+
+const THREAT_WIDTH = 170;
+/** The computed level and zone, or a dash while one of the four ratings is missing. */
+function ThreatOf({ type, record, th }: { type: EntityTypeDef; record: EntityRecord; th: ZoneThresholds }) {
+  const level = threatLevel(type, record);
+  return level === null ? <span className="hint"> - </span> : <ThreatBadge level={level} zone={zoneOf(level, th)} />;
+}
+
 /** A row someone asked to be shown - from the study-wide search, where a hit names a
  *  record that may sit behind a fold, a filter or three screens of charts. `n` makes a
  *  second request for the same record a new one. */
@@ -203,6 +244,8 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
   const deleteEntity = useStore((s) => s.deleteEntity);
   const updateEntity = useStore((s) => s.updateEntity);
   const dimmed = useMemo(() => dimPredicate(tax, type.key), [tax, type.key]);
+  const de = getLanguage() === "de";
+
   const [expanded, setExpanded] = useState<string | null>(null);
   // The scope switch is the only way in or out of the perimeter now, so the dialog that
   // knows what hangs on a record belongs beside the switch rather than in the row detail.
@@ -219,12 +262,21 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
   const fold = () => setOpen((o) => { o ? folded.add(foldKey) : folded.delete(foldKey); return !o; });
 
   const items = study.entities.filter((e) => e.type === type.key);
-  const allCols = columnFields(type);
+  const allCols = threatColumns(type, items) ?? columnFields(type);
+  const longFields = type.fields.filter((x) => x.type === "textarea");
   const title = titleField(type);
 
   // One filter, shared with every other long table - see TableTools.
   // The table's own name, so its arrangement is remembered per study and per type.
   const tableScope = foldScope(study.id, type.key);
+  const [layout, setLayout] = useState(() => registerMode.get(tableScope) || "");
+  useEffect(() => setLayout(registerMode.get(tableScope) || ""), [tableScope]);
+  const compact = layout.includes("c"), side = layout.includes("s");
+  const changeMode = (mode:string) => {
+    const next = layout.includes(mode) ? layout.replace(mode,"") : layout+mode;
+    registerMode.set(tableScope,next);
+    setLayout(next);
+  };
   const nameOf = useNameOf(tax, study);
   const f = useTableFilter(type, items,
     { onGroupChange: () => setCollapsed(new Set()), nameOf, scope: tableScope, titleOf: (r) => recordTitle(type, r) });
@@ -241,12 +293,20 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
   const [hiddenCols, setHiddenCols] = useState<Set<string>>(() => getHiddenColumns(tableScope));
   useEffect(() => { setHiddenCols(getHiddenColumns(tableScope)); }, [tableScope]);
   const cols = allCols.filter((c) => !hiddenCols.has(c.key));
+  const isRating = (c: FieldDef) => ratesThreat(type) && (THREAT_FIELDS as readonly string[]).includes(c.key);
+  const widthOf = (c: FieldDef) => (isRating(c) ? RATING_WIDTH : registerWidth(c));
   const setColumns = (next: Set<string>) => { setHiddenCols(next); setHiddenColumns(tableScope, next); };
   // Search, facets and grouping belong to the two tables a catalogue fills, and to no
   // other. A row count decided it before, and the reader could not see the rule: the same
   // table carried a search box at nine rows and none at seven, and a two-row table got one
   // because it happened to be wide.
-  const findable = isCatalogTarget(tax, type.key);
+  // A reason for being out of scope is the other thing that is looked for rather than read:
+  // "what did we defer?" cuts across a table of any length.
+  const reasonF = type.fields.find((x) => x.onlySetBack);
+  const reasonOf = (r: EntityRecord) => { const v = reasonF ? String(r.values[reasonF.key] ?? "") : ""; return reasonF && v ? optionLabel(reasonF, v, type) : undefined; };
+  const findable = isCatalogTarget(tax, type.key) || items.some((r) => !!reasonOf(r));
+  // The threat level is worked out, not entered, so it is a column without a field.
+  const threat = ratesThreat(type) ? thresholdsOf(study) : null;
   // The column choice is offered on every table that has columns to choose between. It
   // used to hang on the table's width (wider than 960px of columns), and the reader could
   // not see the rule: one register had the button, the one beside it did not, and "why?"
@@ -280,22 +340,47 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal]);
   useEffect(() => {
-    if (!reveal || revealed.current === reveal.n) return;
+    if (!reveal || expanded !== reveal.id || revealed.current === reveal.n) return;
     const tr = bodyRef.current?.querySelector<HTMLElement>(`tr[data-id="${CSS.escape(reveal.id)}"]`);
     if (!tr) return;
     revealed.current = reveal.n;
-    tr.scrollIntoView({ block: "center", behavior: "smooth" });
+    tr.focus({ preventScroll: true });
+    tr.scrollIntoView({ block: "center", inline: "start",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     setArrived(reveal.id);
     if (arriveTimer.current) clearTimeout(arriveTimer.current);
     arriveTimer.current = setTimeout(() => setArrived(null), 2400);
   });
   useEffect(() => () => { if (arriveTimer.current) clearTimeout(arriveTimer.current); }, []);
 
+  // Page only after filtering and sorting. A grouped record can occur under
+  // several headings, so leave those groups intact with their own fold controls.
+  const pageSize = 50;
+  const [allRows, setAllRows] = useState(false);
+  const [page, setPage] = useState(0);
+  const paged = !groupField && shown.length > pageSize;
+  const pages = Math.ceil(shown.length / pageSize);
+  const currentPage = Math.max(0, Math.min(page, pages - 1));
+  const start = currentPage * pageSize;
+  const visible = paged && !allRows ? shown.slice(start, start + pageSize) : shown;
+  useEffect(() => setPage(0), [f.query, f.sel, f.sort, f.groupKey]);
+  useEffect(() => {
+    if (!reveal || revealed.current === reveal.n || !paged || allRows) return;
+    const index = shown.findIndex(r => r.id === reveal.id);
+    if (index >= 0) setPage(Math.floor(index / pageSize));
+  }, [reveal, shown, paged, allRows]);
+  const turn = (next: number) => {
+    setAllRows(next < 0);
+    setPage(Math.max(0, next));
+    const panel = bodyRef.current?.parentElement;
+    if (panel) panel.scrollIntoView({block:"start"});
+  };
+  const firstGroup = groups.find(g => g.items.length && !(groupField && collapsed.has(g.key)));
   const refTargets = (typeKey: string) => study.entities.filter((e) => e.type === typeKey);
   const missingReq = type.fields.find((f) => f.type === "ref" && f.required && refTargets(f.refType ?? "").length === 0);
   const targetLabel = missingReq ? missingReq.refType ? typeNameOf(tax, missingReq.refType) : "entity" : "";
   // Name BOTH ends. The field a reference sits in is usually named after the type it
-  // points at, so "Create a Business Asset first — required by \u201cBusiness Asset\u201d" told the
+  // points at, so "Create a Business Asset first - required by \u201cBusiness Asset\u201d" told the
   // reader the same word twice and left them to work out who was asking. The record they
   // are trying to make is the missing half, and the field is only worth naming where it
   // is called something else.
@@ -305,9 +390,9 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
   // "eine", and "braucht ein Geschäftswert" is what guessing produces.
   const addBlocked = !missingReq ? null
     : blockField === targetLabel
-      ? tr("ui.entitysection.needs-first", "A {0} refers to a {1} — create one of those first.")
+      ? tr("ui.entitysection.needs-first", "A {0} refers to a {1} - create one of those first.")
           .replace("{0}", typeLabel(type)).replace("{1}", targetLabel)
-      : tr("ui.entitysection.needs-first-field", "A {0} refers to a {1} for \u201c{2}\u201d — create one of those first.")
+      : tr("ui.entitysection.needs-first-field", "A {0} refers to a {1} for \u201c{2}\u201d - create one of those first.")
           .replace("{0}", typeLabel(type)).replace("{1}", targetLabel).replace("{2}", blockField);
 
   /** One column head: the label, its state, and the press that changes it. */
@@ -330,7 +415,7 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
 
   return (
     <>
-    <div className={"panel ws-accent" + (open ? "" : " folded")} style={{ ["--ws-color" as string]: color, marginBottom: 20 }}>
+    <div data-density={compact?"compact":"regular"} className={"panel ws-accent" + (open ? "" : " folded")} style={{ ["--ws-color" as string]: color, marginBottom: 20 }}>
       <div className="panel-head" ref={headEl}>
         {/* The heading is the switch: a workshop holding several registers of a thousand
             rows is unreadable if every one of them is always laid out in full. */}
@@ -341,6 +426,22 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
         <h3 onClick={fold} style={{ cursor: "pointer" }}>{typeLabelPlural(type)}</h3>
         <span className="badge" title={filtered ? `${shown.length} shown of ${items.length}` : undefined}>{filtered ? `${shown.length} / ${items.length}` : items.length}</span>
         <span className="spacer" />
+        {open && type.key==="requirement" && <div className="reg-options">
+          <button className="btn sm" aria-pressed={compact} onClick={()=>changeMode("c")}>{de?"Kompakt":"Compact"}</button>
+          <button className="btn sm" aria-pressed={side} onClick={()=>changeMode("s")}>{de?"Seitenansicht":"Side panel"}</button>
+        </div>}
+        {open && paged && <div className="register-pages">
+          <button className="btn sm" aria-label={tr("ui.pages.prev", "Previous page")} disabled={allRows || !currentPage}
+            onClick={() => turn(currentPage - 1)}>‹</button>
+          <select aria-label={tr("ui.pages.range", "Rows")} value={allRows ? -1 : currentPage}
+            onChange={e => turn(Number(e.target.value))}>
+            {Array.from({ length: pages }, (_, i) =>
+              <option key={i} value={i}>{i * pageSize + 1}–{Math.min((i + 1) * pageSize, shown.length)}</option>)}
+            <option value={-1}>{tr("ui.pages.all", "Show all")}</option>
+          </select>
+          <button className="btn sm" aria-label={tr("ui.pages.next", "Next page")} disabled={allRows || currentPage >= pages - 1}
+            onClick={() => turn(currentPage + 1)}>›</button>
+        </div>}
         {open && headerExtra}
         {open && !hideAdd && (
           <button className="btn sm primary" disabled={!!addBlocked} title={addBlocked ?? undefined}
@@ -355,7 +456,7 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
       {open && addBlocked && <div style={{ padding: "12px 16px 0" }}><div className="guide">{addBlocked}</div></div>}
 
       {open && showTools && <TableTools type={type} f={f} tax={tax} find={findable} columns={{
-        fields: allCols, hidden: hiddenCols,
+        fields: allCols, hidden: new Set(allCols.filter((c) => hiddenCols.has(c.key)).map((c) => c.key)),
         toggle: (key) => { const n = new Set(hiddenCols); n.has(key) ? n.delete(key) : n.add(key); setColumns(n); },
         showAll: () => setColumns(new Set()),
       }} />}
@@ -369,7 +470,7 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
           <div className="empty" style={{ padding: "28px 16px" }}>
             {hideAdd || addBlocked
               ? tr("ui.entitysection.none-yet", "None yet.")
-              : tr("ui.entitysection.none-yet-add", "None yet — \u201c{0}\u201d above adds the first.")
+              : tr("ui.entitysection.none-yet-add", "None yet - \u201c{0}\u201d above adds the first.")
                   .replace("{0}", typeLabel(type))}
           </div>
         ) : shown.length === 0 ? (
@@ -377,7 +478,7 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
             {tr('ui.entitysection.nothing-matches', 'Nothing matches.')} <button className="btn ghost sm" onClick={clearAll}>{tr('ui.entitysection.clear-filters', 'Clear filters')}</button>
           </div>
         ) : (
-          <table className="tbl tbl-cols" style={{ minWidth: groupMinWidth(tax, type.group, cols) }}>
+          <table className="tbl tbl-cols" style={{ minWidth: groupMinWidth(tax, type.group, cols) + (threat ? THREAT_WIDTH : 0) }}>
             {/* The name column takes what the value columns leave. It used to be a percentage
                 with an empty column absorbing the remainder, which left a headerless gap -
                 103px on a register with five value columns, 403px on one with three - so
@@ -390,7 +491,8 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
               {/* No width on the name: under a fixed layout the unsized column takes what the
                   sized ones leave, so it grows with the window and there is no dead gutter. */}
               <col />
-              {cols.map((c) => <col key={c.key} style={{ width: COL_WIDTH[c.type] }} />)}
+              {threat && <col style={{ width: THREAT_WIDTH }} />}
+              {cols.map((c) => <col key={c.key} style={{ width: widthOf(c) }} />)}
             </colgroup>
             <thead>
               {/* A column head orders the table. Three steps - up, down, back to the order
@@ -398,6 +500,7 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
                   a sorted table is never mistaken for the order somebody entered. */}
               <tr>
                 {sortableHead(title, (() => { const f = type.fields.find((x) => x.key === title); return f ? fieldLabel(f, type) : "Name"; })())}
+                {threat && <th>{tr("ui.threatmap.level", "Threat level")}</th>}
                 {cols.map((c) => sortableHead(c.key, fieldLabel(c, type)))}
               </tr>
             </thead>
@@ -405,7 +508,7 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
             <tbody key={g.key || "_"} className={groupField ? "grouped" : undefined}>
               {groupField && (
                 <tr className="group-row" onClick={() => toggleGroup(g.key)}>
-                  <th colSpan={cols.length + 1}>
+                  <th colSpan={cols.length + 1 + (threat ? 1 : 0)}>
                     <span className={"caret" + (collapsed.has(g.key) ? "" : " open")}><Icon.chevron /></span>
                     {g.key || <span className="hint">
                       {groupField.refType ? `no ${refTypeLabel(tax, groupField)} named` : `no ${groupField.label.toLowerCase()}`}
@@ -414,27 +517,56 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
                   </th>
                 </tr>
               )}
-              {(groupField && collapsed.has(g.key) ? [] : g.items).map((r) => {
+              {(!groupField ? visible : collapsed.has(g.key) ? [] : g.items).map((r, rowIndex) => {
                 const isOpen = expanded === r.id;
+                const detail = isOpen && <EntityDetail type={type} record={r} tax={tax} study={study} color={color}
+                            onEdit={() => setModal({ typeKey: type.key, record: r })}
+                            onDelete={() => deleteEntity(r.id)} onOpenEntity={openEntity}
+                            extra={renderDetailExtra ? renderDetailExtra(r) : null} />;
                 return (
                   <Fragment key={r.id}>
                     <tr className={"row-clickable" + (isOpen ? " expanded" : "") + (draggableRows ? " row-drag" : "") + (dimmed(r) ? " row-dim" : "") + (arrived === r.id ? " row-revealed" : "")}
-                      data-id={r.id}
-                      draggable={draggableRows || undefined}
-                      onDragStart={draggableRows ? (e) => { e.dataTransfer.setData("text/plain", r.id); e.dataTransfer.effectAllowed = "move"; } : undefined}
+                      data-id={r.id} tabIndex={-1}
                       onClick={() => setExpanded(isOpen ? null : r.id)}>
                       <td>
                         <div className="name">
-                          <span className={"caret" + (isOpen ? " open" : "")}><Icon.chevron /></span>
+                          {draggableRows && <span className="drag-grip" draggable title={tr("ui.chain.drag", "Drag to a tactic")}
+                            onDragStart={e => { e.dataTransfer.setData("text/plain", r.id); e.dataTransfer.effectAllowed = "move"; }}>⠿</span>}
+                          <button type="button" className={"caret row-open" + (isOpen ? " open" : "")}
+                            aria-expanded={isOpen} aria-label={recordTitle(type, r)}
+                            tabIndex={g === firstGroup && rowIndex === 0 ? 0 : -1}
+                            onKeyDown={e => {
+                              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                              e.preventDefault();
+                              const buttons = Array.from(bodyRef.current!.querySelectorAll<HTMLButtonElement>(".row-open"));
+                              const next = buttons[buttons.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)];
+                              if (next) {
+                                next.focus({preventScroll:true});
+                                next.scrollIntoView({block:"center",inline:"nearest"});
+                              }
+                            }}><Icon.chevron /></button>
                           {recordTitle(type, r)}
                         </div>
-                        {typeof r.values.description === "string" && r.values.description && (
-                          <div className="desc">{clip(r.values.description)}</div>
-                        )}
+                        {type.key === "requirement" && <div className="req-summary">
+                          {["ref_id", "umsetzung"].map(k => {
+                            const field = type.fields.find(f => f.key === k);
+                            const v = r.values[k];
+                            if (!field || !v || hiddenCols.has(k)) return null;
+                            return <span key={k}>{k === "ref_id" ? String(v) :
+                              fieldLabel(field, type) + " · " + optionLabel(field, String(v), type)}</span>;
+                          })}
+                        </div>}
+                        {/* Keep the full catalogue text available at every column width. */}
+                        {r.values.ref_id
+                          ? typeof r.values.description === "string" && r.values.description
+                            ? <RichText className="desc" text={r.values.description} clamp /> : null
+                          : longFields.map((x) => typeof r.values[x.key] === "string" && String(r.values[x.key]).trim()
+                            ? <RichText key={x.key} className="desc" text={String(r.values[x.key])} clamp /> : null)}
                       </td>
-                      {cols.map((c) => <td key={c.key}><FieldValueView field={c} value={r.values[c.key] ?? null} tax={tax} study={study} type={type} recordId={r.id}
-                        toggleBlocked={setBackBlocked(tax, study, r)}
-                        onOpen={openEntity} onToggle={(f, next) => {
+                      {threat && <td><ThreatOf type={type} record={r} th={threat} /></td>}
+                      {cols.map((c) => <td key={c.key} data-done={c.key==="umsetzung"?String(r.values[c.key]):undefined}>{isRating(c) ? <Rating field={c} type={type} value={r.values[c.key] ?? null} /> : <FieldValueView field={c} type={type} value={r.values[c.key] ?? null} tax={tax} study={study} recordId={r.id}
+                        onOpen={openEntity} toggleBlocked={setBackBlocked(tax, study, r)} reason={c.toggle ? reasonOf(r) : undefined}
+                        onToggle={(f, next) => {
                           // Out of the perimeter is the direction with consequences: what
                           // cannot stand without this record goes too, and what would be
                           // left pointing at it has to be named. Coming back IN never
@@ -448,16 +580,17 @@ export function EntitySection({ type, study, tax, color, draggableRows, renderDe
                             return;
                           }
                           updateEntity(r.id, { ...r.values, [f.key]: next }, `${fieldLabel(f, type)}: ${optionLabel(f, next, type)}`);
-                        }} /></td>)}
+                        }} />}</td>)}
                     </tr>
-                    {isOpen && (
+                    {isOpen && (side ? createPortal(
+                      <aside className="record-side" aria-label={recordTitle(type,r)}
+                        onKeyDown={e=>{if(e.key==="Escape") {e.stopPropagation();setExpanded(null);bodyRef.current?.querySelector<HTMLButtonElement>(".row-open.open")?.focus({preventScroll:true})}}}>
+                        <header><strong>{String(r.values.ref_id || "")} · {recordTitle(type,r)}</strong>
+                          <button className="btn sm" autoFocus aria-label={de?"Schließen":"Close"} onClick={()=>{setExpanded(null);bodyRef.current?.querySelector<HTMLButtonElement>(".row-open.open")?.focus({preventScroll:true})}}>×</button></header>
+                        {detail}
+                      </aside>,document.body,r.id) :
                       <tr className="detail-row">
-                        <td colSpan={cols.length + 1}>
-                          <EntityDetail type={type} record={r} tax={tax} study={study} color={color}
-                            onEdit={() => setModal({ typeKey: type.key, record: r })}
-                            onDelete={() => deleteEntity(r.id)} onOpenEntity={openEntity}
-                            extra={renderDetailExtra ? renderDetailExtra(r) : null} />
-                        </td>
+                        <td colSpan={cols.length + 1 + (threat ? 1 : 0)}>{detail}</td>
                       </tr>
                     )}
                   </Fragment>
@@ -716,7 +849,7 @@ function EntityDetail({ type, record, tax, study, color, onEdit, onDelete, onOpe
       const v = e.values[f.key];
       const ids = f.type === "multiref" ? (Array.isArray(v) ? (v as string[]) : []) : v ? [v as string] : [];
       if (!ids.includes(record.id)) continue;
-      const rel = fieldRelation(f, type);
+      const rel = fieldRelation(f, et);
       const key = `${et.key}::${rel}`;
       const g = backGroups.get(key);
       if (g) g.ids.push(e.id);
@@ -741,7 +874,11 @@ function EntityDetail({ type, record, tax, study, color, onEdit, onDelete, onOpe
       {record.source && <div className="ent-source" style={{ marginBottom: 8 }} title={tr('ui.entitysection.extracted-from-this-source', 'Extracted from this source')}><Icon.doc /> {record.source}</div>}
       {descFields.map((f) => {
         const v = record.values[f.key];
-        return typeof v === "string" && v.trim() ? <p className="d-desc" key={f.key}>{v}</p> : null;
+        if (typeof v !== "string" || !v.trim()) return null;
+        const text = <RichText className="d-desc" text={v} />;
+        // A second long text says which one it is; the first is the description.
+        return f === descFields[0] && descFields.length === 1 && f.key === "description" ? <div key={f.key}>{text}</div>
+          : <div className="long-field" key={f.key}><span className="d-k">{fieldLabel(f, type)}</span>{text}</div>;
       })}
       {extra && <div className="detail-extra">{extra}</div>}
       {scaleFields.length > 0 && (
@@ -753,14 +890,20 @@ function EntityDetail({ type, record, tax, study, color, onEdit, onDelete, onOpe
                 <span className="d-k">{fieldLabel(f, type)}</span>
                 {typeof v === "number"
                   ? <ScaleBars value={v} max={scaleMax(f)} label={scaleLabel(f, v, type)} positive={f.polarity === "positive"} />
-                  : <span className="hint">—</span>}
+                  : <span className="hint"> - </span>}
               </div>
             );
           })}
+          {ratesThreat(type) && (
+            <div className="d-scale-row">
+              <span className="d-k">{tr("ui.threatmap.level", "Threat level")}</span>
+              <ThreatOf type={type} record={record} th={thresholdsOf(study)} />
+            </div>
+          )}
         </div>
       )}
       <div className="detail-grid">
-        {otherScalars.map((f) => (
+        {otherScalars.filter((f) => !f.onlySetBack || isSetBackIn(type, record)).map((f) => (
           <div className="d-item" key={f.key}>
             <span className="d-k">{fieldLabel(f, type)}</span>
             <div className="d-v"><FieldValueView field={f} value={record.values[f.key] ?? null} tax={tax} study={study} type={type} recordId={record.id} /></div>
@@ -817,7 +960,7 @@ function EntityDetail({ type, record, tax, study, color, onEdit, onDelete, onOpe
         );
       })()}
       {histOpen && <ChangeHistoryModal tax={tax} study={study} record={record} onClose={() => setHistOpen(false)} />}
-      <div className="detail-meta mono">updated {new Date(record.updatedAt).toLocaleString()}</div>
+      <div className="detail-meta mono">{tr("ui.detail.updated", "Updated")} {new Date(record.updatedAt).toLocaleString()}</div>
     </div>
   );
 }

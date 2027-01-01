@@ -10,7 +10,7 @@
 //     remaining gap = saturation), and every measure chip opens the entity.
 import { useMemo, useState } from "react";
 import { Sentence } from "./Sentence";
-import { t as tr, tn } from "../domain/i18n";
+import { getLanguage, t as tr, tn } from "../domain/i18n";
 import { createPortal } from "react-dom";
 import type { EntityRecord, EntityTypeDef, Study, Taxonomy } from "../domain/types";
 import { getType, recordTitle, scaleMax } from "../domain/taxonomy";
@@ -56,7 +56,7 @@ export function MitigationCharts({ tax, study, color }: { tax: Taxonomy; study: 
       const cov = coverageOf(study, tax, op, cal);
       // What becomes of an attempt on this chain, from the traversal itself.
       const d = deriveInputs(study, tax, op, true, cal);
-      const r = simulate(d.inputs, RING_ITER, d.chain);
+      const r = simulate(d.inputs, RING_ITER, d.chain, undefined, cal.time, d.damages);
       const outcome = { caught: r.detected, through: r.vuln, resisted: Math.max(0, 1 - r.detected - r.vuln) };
       return {
         id: op.id, name: recordTitle(opType, op), cov, outcome,
@@ -126,7 +126,7 @@ export function MitigationCharts({ tax, study, color }: { tax: Taxonomy; study: 
 
   const cell = (steps: HeatStep[], tactic: string, key: string, scope: string) => {
     const ratio = covFor(steps, tactic);
-    if (ratio === null) return <div className="hm-cell empty" key={key} title={`${tactic}: not in this scenario`} />;
+    if (ratio === null) return <div className="hm-cell empty" key={key} title={tactic + (getLanguage()==="de"?" · In diesem Szenario nicht enthalten":" · Not in this scenario")} />;
     // Recorded but not in force: the tile keeps the colour of what holds today and is
     // hatched, so a planned answer is visibly not an empty one. The tile shows ONE number.
     // It carried the target too, as "→69%" in nine-point type, and at that size the arrow
@@ -145,7 +145,7 @@ export function MitigationCharts({ tax, study, color }: { tax: Taxonomy; study: 
            neutral rather than the colour of what it would reach - a green hatch over a
            red tile reads as defence that is already there. The figure beside it says
            the number. */
-        style={{ backgroundColor: heatColor(ratio.now, 0.55), borderColor: heatColor(ratio.now, 0.8) }}>
+        style={{ backgroundColor: heatColor(ratio.now, 0.42), borderColor: heatColor(ratio.now, 0.8) }}>
         {Math.round(ratio.now * 100)}%
       </button>
     );
@@ -217,7 +217,7 @@ export function MitigationCharts({ tax, study, color }: { tax: Taxonomy; study: 
               <div className="hm-key">
                 <span className="hm-key-l">{tr("ui.mitigation.undefended", "undefended")}</span>
                 <span className="hm-key-bar">
-                  {[0, 0.2, 0.4, 0.6, 0.8, 1].map((v) => <i key={v} style={{ background: heatColor(v, 0.55) }} />)}
+                  {[0, 0.2, 0.4, 0.6, 0.8, 1].map((v) => <i key={v} style={{ background: heatColor(v, 0.42) }} />)}
                 </span>
                 <span className="hm-key-l">{tr("ui.mitigation.fully-defended", "fully defended")}</span>
                 <span className="hm-key-l hm-key-pending"><i /> {tr("ui.mitigation.recorded-not-in-force", "includes measures still planned")}</span>
@@ -237,7 +237,7 @@ export function MitigationCharts({ tax, study, color }: { tax: Taxonomy; study: 
             <b>{tr("ui.mitigation.at-this-step", "at this step")}</b>,
             <b>{tr("ui.mitigation.corrective-act-on-loss", "corrective measures act on the loss")}</b>,
             <b>{tr("ui.mitigation.deterrent-act-on-attacks", "deterrent and avoidance measures act on the number of attacks")}</b>,
-          ]} en={"The bar counts only measures that stop an attacker {0}: preventive ones block him, detective ones catch him. The others get no bar because they act on a different factor — {1} (damage control: what the attack costs once it succeeds), {2}. Both move the risk figures; neither changes whether this step is reached."} />
+          ]} en={"The bar counts only measures that stop an attacker {0}: preventive ones block him, detective ones catch him. The others get no bar because they act on a different factor - {1} (damage control: what the attack costs once it succeeds), {2}. Both move the risk figures; neither changes whether this step is reached."} />
         </div>
         {scenarios.map((sc) => {
           const isOpen = open.has(sc.id);
@@ -265,7 +265,7 @@ export function MitigationCharts({ tax, study, color }: { tax: Taxonomy; study: 
                         <div className="dd-bar" title={`${Math.round(st.prevention * 100)}% resisted, ${Math.round(st.detection * 100)}% watched, ${Math.round(gap * 100)}% open`}>
                           {segs.filter((s) => s.contrib > 0).map((s, j) => (
                             <span key={j} className="dd-seg" style={{ width: `${s.contrib * 100}%`, background: `color-mix(in oklch, ${hue(s.cls)} ${88 - j * 16}%, var(--bg-raised))` }}
-                              title={`${mName(s.m)} — ${s.cls.toLowerCase()} · ${s.status || "status unset"} · implementation ${Math.round(s.impl * 100)}% · contributes ${Math.round(s.contrib * 100)}%`} />
+                              title={`${mName(s.m)} - ${s.cls.toLowerCase()} · ${s.status || "status unset"} · implementation ${Math.round(s.impl * 100)}% · contributes ${Math.round(s.contrib * 100)}%`} />
                           ))}
                           {gap > 0.001 && <span className="dd-seg gap" style={{ width: `${gap * 100}%` }} title="open - nothing here blocks or detects an attacker" />}
                         </div>
@@ -362,13 +362,13 @@ function TacticExplain({ heat, stepType, measureType, onOpen, onClose }: {
             {tr('ui.mitigationcharts.a-second-measure-on', 'A second measure on the same step closes part of what the first left open. Each counts for how far it is\n            implemented and where it stands in its lifecycle.')}
           </p>
           <p className="tx-note">
-            <b>{tr('ui.mitigationcharts.corrective-deterrent-and-avoidance', 'Corrective, deterrent and avoidance measures are not counted here')}</b> — they act on a different factor.
+            <b>{tr('ui.mitigationcharts.corrective-deterrent-and-avoidance', 'Corrective, deterrent and avoidance measures are not counted here')}</b> - they act on a different factor.
             Corrective ones act on <b>the loss</b> (damage control: what the attack costs once it succeeds), deterrent
             and avoidance ones on <b>the number of attacks</b>. Both move the risk figures; neither changes whether a
             step is reached.
           </p>
           <p className="tx-note">
-            {tr('ui.mitigationcharts.this-measures-how-consistently', "This measures how consistently the tactic's steps are defended, not how likely an attack is to fail — that\n            also depends on where those steps sit in the chain. See the ring.")}
+            {tr('ui.mitigationcharts.this-measures-how-consistently', "This measures how consistently the tactic's steps are defended, not how likely an attack is to fail - that\n            also depends on where those steps sit in the chain. See the ring.")}
           </p>
         </div>
       </div>

@@ -112,14 +112,22 @@ ok("the sector still reads as calibration.ts declares it",
 
 // ── the publisher's text is untouched ────────────────────────────────────────
 const published = [];
+const reasons = [];
 en.entities.forEach((e, i) => {
   if (ours(e)) return;
   const d = de.entities[i];
   for (const k of Object.keys(e.values)) {
+    // The sample builder supplies this rationale, not the catalogue publisher.
+    if (e.type === "requirement" && k === "begruendung" && /^(In|Out of) scope:/.test(e.values[k])) {
+      reasons.push(e.values.scope === "in scope" ? /^Im Geltungsbereich[.]/.test(d.values[k]) :
+        /^Außerhalb des Geltungsbereichs[.]/.test(d.values[k]));
+      continue;
+    }
     if (JSON.stringify(norm(e.values[k], enPos)) !== JSON.stringify(norm(d.values[k], dePos)))
       published.push(`${e.type}.${k}`);
   }
 });
+ok("the generated scope decisions use the study language", reasons.length > 1000 && reasons.every(Boolean));
 ok("nothing the BSI publishes was rewritten",
   published.length === 0, [...new Set(published)].slice(0, 6).join(", "));
 
@@ -168,7 +176,7 @@ ok("every entry that says something different reaches the German study",
   notApplied.length === 0, `${notApplied.length}: ` + notApplied.slice(0, 3).join(", "));
 
 ok("the study's own text is German too",
-  de.name !== en.name && de.scope !== en.scope, `${de.name}`);
+  de.organization === "Stadtwerke Falkenried" && de.name.includes(de.organization) && !JSON.stringify(de).includes("Riverbend") && de.scope !== en.scope, `${de.name}`);
 
 // ── the log, which is sealed over the values ─────────────────────────────────
 // A comment translated after the seal would break the chain rather than translate it, so
@@ -213,7 +221,7 @@ ok("the German study's log is sealed like the English one",
   const enFile = ownRequirementsOscal(tax, withGap(en))?.filename ?? "";
   const deFile = ownRequirementsOscal(tax, withGap(de))?.filename ?? "";
   ok("the German study's delivery keeps its letters in the file name",
-    /netzsteuerung/.test(deFile), deFile);
+    /stadtwerke-falkenried-sicherheit-der-netzleitstelle-beispiel/.test(deFile), deFile);
   ok("...and an ASCII name is unchanged by that folding",
     /riverbend-municipal-utilities-grid-control-example/.test(enFile), enFile);
 }

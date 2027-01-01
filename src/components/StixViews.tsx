@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { t as tr, tn } from "../domain/i18n";
 import type { Study, Taxonomy } from "../domain/types";
 import { getType, groupLabel, recordTitle, typeLabel } from "../domain/taxonomy";
-import { weave, hops, labelOf, extId, tacticsOf, type StixIndex, type Projected, type Touch, type StixRule } from "../domain/stix";
+import { weave, hops, labelOf, ownId, tacticsOf, type StixIndex, type Projected, type Touch, type StixRule } from "../domain/stix";
 import { TACTICS } from "../domain/mitre";
 
 /** The colour of the workshop a STIX type lands in; unmapped types are grey. */
@@ -71,7 +71,7 @@ export function WorkshopStrip({ tax, study, records, onlyGaining }: { tax: Taxon
           <div key={g.key} className={"stix-ws-cell" + (add ? " on" : "")} style={{ ["--ws-color" as string]: g.color }}
             title={`${groupLabel(g)}: ${add ? tn("ui.stix.ws-new", add, "{0} new record from this import", "{0} new records from this import") : tr("ui.stix.ws-nothing", "nothing from this import")} · ${tn("ui.stix.ws-there", there, "{0} record already in the study", "{0} records already in the study")}`}>
             <span className="stix-ws-label">{groupLabel(g)}</span>
-            <span className="stix-ws-add">{add ? `+${add} ${tr("ui.stix.ws-new-word", "new")}` : "—"}</span>
+            <span className="stix-ws-add">{add ? `+${add} ${tr("ui.stix.ws-new-word", "new")}` : " - "}</span>
             <span className="stix-ws-have">{there} {tr("ui.stix.ws-there-word", "there")}</span>
           </div>
         );
@@ -131,7 +131,7 @@ export function Landing({ tax, study, records, touchList, resolve, setResolve, d
             const rt = getType(tax, rec.type)!;
             return (
               <div key={t.recordId + t.existing.id} className="stix-touch">
-                <span><b>{String(rec.values.name ?? "")}</b> <span className="stix-rec-type">{typeLabel(rt)}</span> — {tr("ui.stix.touch-existing", "existing")} <b>{titleOf(t.existing.id)}</b> {t.why}</span>
+                <span><b>{String(rec.values.name ?? "")}</b> <span className="stix-rec-type">{typeLabel(rt)}</span> - {tr("ui.stix.touch-existing", "existing")} <b>{titleOf(t.existing.id)}</b> {t.why}</span>
                 {t.kind === "same-name" ? (
                   <span className="stix-touch-choice">
                     <label><input type="radio" name={"res-" + t.recordId} checked={!resolve[t.recordId]} onChange={() => setResolve(t.recordId, "")} /> {tr("ui.stix.create-beside", "create beside it")}</label>
@@ -247,7 +247,7 @@ export function Weave({ ix, tax, ids, ruleFor }: { ix: StixIndex; tax: Taxonomy;
             const col = colourOf(tax, ruleFor(o.type));
             const sub = o.type === "attack-pattern" ? tacticsOf(o)[0] ?? "" : o.type;
             const alone = layout.blocks.some((b) => b.disjoint && b.ids[0] === id);
-            const head = extId(o) ? `${extId(o)} ` : "";
+            const head = ownId(o) ? `${ownId(o)} ` : "";
             // Fit by measure, not by count: the id is mono at ~7 px a glyph, the name
             // sans at ~7.3 px at this size; the box has 182 px for both. The clip is the
             // belt to this brace.

@@ -84,7 +84,10 @@ note("product.credit", "product");
 // second place for them to live, and the first thing this test exists to catch is a key
 // that has lost touch with the thing it names.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// Include product-owned interface strings as well as engine controls.
+const profileDir = resolve(root, "src/profile/gspp");
 const files = [resolve(root, "src/App.tsx"),
+  ...readdirSync(profileDir).filter(f => f.endsWith(".ts") && !f.endsWith(".generated.ts")).map(f => resolve(profileDir, f)),
   ...readdirSync(resolve(root, "src/components")).filter((f) => f.endsWith(".tsx")).map((f) => resolve(root, "src/components", f)),
   ...readdirSync(resolve(root, "src/domain")).filter((f) => f.endsWith(".ts")).map((f) => resolve(root, "src/domain", f))];
 let uiKeys = 0, plurals = 0;
@@ -98,7 +101,7 @@ for (const f of files) {
     // Per AREA, not as one blob of 380: a reader meets one screen at a time, so a screen
     // half in the other language is the defect — a screen not yet started is not. This is
     // also what makes the work possible in blocks without the check having to be lied to.
-    note(m[1], `interface:${m[1].split(".")[1]}`, "engine"); uiKeys++;
+    note(m[1], `interface:${m[1].split(".")[1]}`, m[1].startsWith("ui.gspp.") ? "product" : "engine"); uiKeys++;
   }
   // A counted phrase declares two keys, not one.
   for (const m of src.matchAll(/\btn\(\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) {

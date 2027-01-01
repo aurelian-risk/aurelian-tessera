@@ -11,12 +11,12 @@
 // The state and the filtering live in useTableFilter, so a view that is not a plain
 // entity table (the coverage matrix, say) gets the same behaviour by calling one hook.
 import { useMemo, useRef, useState, useEffect, type RefObject } from "react";
-import { t as tr } from "../domain/i18n";
-import { getGroupKey, setGroupKey as storeGroupKey, getSort, setSort as storeSort } from "../domain/viewstate";
+import { getLanguage, t as tr } from "../domain/i18n";
+import { savedFilter, getGroupKey, setGroupKey as storeGroupKey, getSort, setSort as storeSort } from "../domain/viewstate";
 import type { EntityRecord, EntityTypeDef, FieldDef, FieldValue, Study, Taxonomy } from "../domain/types";
-import { fieldLabel, getType, recordTitle, scaleLabel, typeLabelPlural } from "../domain/taxonomy";
+import { fieldLabel, getType, optionLabel, recordTitle, scaleLabel, typeLabelPlural } from "../domain/taxonomy";
 import { facetsOf, countFacets, filterItems, groupItems, sortItems, activeCount, type Selection, type Sort } from "../domain/tablefilter";
-import { Icon, useDismissOnEscape } from "./ui";
+import { AnchoredMenu, Icon, useDismissOnEscape } from "./ui";
 
 /** Who a reference points at, by title. Without one, references read as nothing and are
  *  not offered - which is what every caller got before there was a way to resolve them. */
@@ -30,6 +30,7 @@ export function displayValue(f: FieldDef, v: FieldValue, nameOf?: NameOf): strin
   switch (f.type) {
     case "scale": return typeof v === "number" ? [scaleLabel(f, v)] : [];
     case "boolean": return [v ? "yes" : "no"];
+    case "multienum": return Array.isArray(v) ? v.map((o) => optionLabel(f, String(o))) : [];
     case "ref": return nameOf ? [nameOf(String(v))].filter(Boolean) : [];
     case "multiref": return nameOf && Array.isArray(v)
       ? (v as string[]).map((id) => nameOf(String(id))).filter(Boolean) : [];
@@ -51,6 +52,11 @@ export function useNameOf(tax: Taxonomy, study: Study): NameOf {
 }
 
 export interface TableFilter {
+  scope?: string;
+  preset?: string;
+  snapshot: string;
+  remember: (value:string) => void;
+  restore: () => void;
   query: string; setQuery: (s: string) => void;
   sel: Selection; toggleFacet: (key: string, value: string) => void;
   groupKey: string; setGroupKey: (k: string) => void;
@@ -74,6 +80,9 @@ export function useTableFilter(type: EntityTypeDef, items: EntityRecord[],
   const { onGroupChange, nameOf, scope, titleOf } = opts ?? {};
   const display = useMemo<(f: FieldDef, v: FieldValue) => string[]>(
     () => (f, v) => displayValue(f, v, nameOf), [nameOf]);
+  // A preset is applied only on request, never just by reopening the study.
+  const [preset, setPreset] = useState(() => scope ? savedFilter.get(scope) : undefined);
+  useEffect(() => setPreset(scope ? savedFilter.get(scope) : undefined), [scope]);
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState<Selection>({});
   // How the table is ARRANGED comes back with the reader; what it is filtered to does not.
@@ -111,8 +120,23 @@ export function useTableFilter(type: EntityTypeDef, items: EntityRecord[],
     if (scope) storeSort(scope, next);
   };
 
+  const snapshot = JSON.stringify({query,sel});
+  const remember = (value:string) => {
+    if (!scope) return;
+    savedFilter.set(scope,value);
+    setPreset(value);
+  };
+  const restore = () => {
+    try {
+      const data = JSON.parse(preset || "");
+      if (typeof data.query !== "string" || !data.sel || typeof data.sel !== "object" ||
+          !Object.values(data.sel).every(v=>Array.isArray(v) && v.every(x=>typeof x==="string"))) return remember("");
+      setQuery(data.query);
+      setSel(data.sel);
+    } catch { remember(""); }
+  };
   return {
-    query, setQuery, sel, toggleFacet, groupKey, setGroupKey, facets, shown,
+    preset, remember, restore, snapshot, scope, query, setQuery, sel, toggleFacet, groupKey, setGroupKey, facets, shown,
     groupField, groups, sort, toggleSort,
     filtered: query.trim() !== "" || activeCount(sel) > 0,
     clearAll: () => { setQuery(""); setSel({}); },
@@ -175,7 +199,7 @@ function ColumnsMenu({ columns, type }: { columns: ColumnChoice; type: EntityTyp
         <span className="facet-caret"><Icon.chevron /></span>
       </button>
       {open && (
-        <div className={"facet-pop" + (toLeft ? " to-left" : "")}>
+        <AnchoredMenu className={"facet-pop" + (toLeft ? " to-left" : "")}>
           {columns.fields.map((c) => {
             const on = !columns.hidden.has(c.key);
             return (
@@ -191,7 +215,7 @@ function ColumnsMenu({ columns, type }: { columns: ColumnChoice; type: EntityTyp
               {tr('ui.tabletools.show-all-columns', 'show all {0}').replace('{0}', String(columns.fields.length))}
             </button>
           )}
-        </div>
+        </AnchoredMenu>
       )}
     </div>
   );
@@ -219,7 +243,7 @@ function FacetMenu({ facet, chosen, onToggle, type }:
         <span className="facet-caret"><Icon.chevron /></span>
       </button>
       {open && (
-        <div className={"facet-pop" + (toLeft ? " to-left" : "")}>
+        <AnchoredMenu className={"facet-pop" + (toLeft ? " to-left" : "")}>
           {values.map((v) => {
             const on = chosen.includes(v.value);
             return (
@@ -236,7 +260,7 @@ function FacetMenu({ facet, chosen, onToggle, type }:
               {tr("ui.tabletools.show-remaining", "show the remaining {0}").replace("{0}", String(hidden))}
             </button>
           )}
-        </div>
+        </AnchoredMenu>
       )}
     </div>
   );
@@ -251,6 +275,10 @@ export function refTypeLabel(tax: Taxonomy | undefined, f: FieldDef | null): str
 
 export function TableTools({ type, f, tax, groupable = true, find = true, columns }:
   { type: EntityTypeDef; f: TableFilter; tax?: Taxonomy; groupable?: boolean; find?: boolean; columns?: ColumnChoice }) {
+  const [more, setMore] = useState(false);
+  const quick = ["scope", "modal_verb", "umsetzung"];
+  const compact = type.key === "requirement" && f.facets.length > 4;
+  const search = tr("ui.tabletools.search", "Search {0}").replace("{0}", typeLabelPlural(type));
   // Two separate reasons to be here, and either alone is enough: a table somebody has to
   // search in (`find`, decided by the caller), and a wide table whose columns can be put
   // away however short it is.
@@ -260,32 +288,42 @@ export function TableTools({ type, f, tax, groupable = true, find = true, column
       {find && (
         <label className="tbl-search">
           <Icon.search />
-          <input type="search" value={f.query} placeholder={`Search ${typeLabelPlural(type).toLowerCase()}…`}
-            onChange={(e) => f.setQuery(e.target.value)} aria-label={`Search ${typeLabelPlural(type)}`} />
+          <input type="search" value={f.query} placeholder={search + "…"}
+            onChange={(e) => f.setQuery(e.target.value)} aria-label={search} />
         </label>
       )}
-      {find && f.facets.map((facet) => (
+      {find && f.facets.filter(({field}) => !compact || more || quick.includes(field.key) || f.sel[field.key]?.length).map((facet) => (
         <FacetMenu key={facet.field.key} facet={facet} type={type} chosen={f.sel[facet.field.key] ?? []}
           onToggle={(v) => f.toggleFacet(facet.field.key, v)} />
       ))}
+      {find && compact && <button className="facet-btn" aria-expanded={more} onClick={() => setMore(!more)}>
+        {more ? tr("ui.tabletools.less", "Fewer filters") : tr("ui.tabletools.more", "More filters")}
+      </button>}
       {find && groupable && f.facets.length > 0 && (
         <select className="tbl-group" value={f.groupKey} onChange={(e) => f.setGroupKey(e.target.value)}
           aria-label={tr('ui.tabletools.group-by', 'Group by')} title={tr('ui.tabletools.group-the-rows-by', 'Group the rows by a column')}>
           <option value="">{tr("ui.tabletools.no-grouping", "no grouping")}</option>
-          {f.facets.map((facet) => <option key={facet.field.key} value={facet.field.key}>by {fieldLabel(facet.field, type).toLowerCase()}</option>)}
+          {f.facets.map((facet) => <option key={facet.field.key} value={facet.field.key}>{tr("ui.tabletools.by", "by")} {getLanguage() === "en" ? fieldLabel(facet.field, type).toLowerCase() : fieldLabel(facet.field, type)}</option>)}
         </select>
       )}
       {f.groupField?.type === "multiref" && (
         // Otherwise the group counts look like duplicated rows: they add up to more than
         // the table holds, because that is what grouping by a reference means.
         <span className="tbl-note">
-          a row appears under each {refTypeLabel(tax, f.groupField) || "one"} it names
+          {getLanguage() === "de" ? "Einträge mit mehreren Zuordnungen erscheinen in jeder passenden Gruppe." :
+            <>a row appears under each {refTypeLabel(tax, f.groupField) || "one"} it names</>}
         </span>
       )}
       {columns && columns.fields.length > 1 && <ColumnsMenu columns={columns} type={type} />}
+      {type.key==="requirement" && f.scope && (f.filtered || f.preset) && <div className="filter-presets">
+        {f.filtered && f.snapshot!==f.preset && <button className="btn sm" onClick={()=>f.remember(f.snapshot)}>
+          {getLanguage()==="de" ? f.preset?"Filter ersetzen":"Filter merken" : f.preset?"Replace filter":"Save filter"}</button>}
+        {f.preset && f.snapshot!==f.preset && <button className="btn sm" onClick={f.restore}>{getLanguage()==="de"?"Filter laden":"Load filter"}</button>}
+        {f.preset && <button className="btn sm" onClick={()=>f.remember("")}>{getLanguage()==="de"?"Gespeicherten Filter löschen":"Forget saved filter"}</button>}
+      </div>}
       {/* What the panel head already says, unless a filter has changed it. */}
       {find && <span className="tbl-count">
-        {f.filtered ? `${f.shown.length} of ${f.total}` : `${f.total}`}
+        {f.filtered ? tr("ui.tabletools.count", "{0} of {1}").replace("{0}", String(f.shown.length)).replace("{1}", String(f.total)) : `${f.total}`}
       </span>}
       {f.filtered && <button className="tbl-clear" onClick={f.clearAll} title={tr('ui.tabletools.clear-every-filter', 'Clear every filter')}><Icon.close /></button>}
     </div>

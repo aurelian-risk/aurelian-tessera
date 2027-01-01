@@ -291,6 +291,11 @@ export async function extractByLLM(tax: Taxonomy, text: string, model: GenModel,
       const v = fieldVal(ent.values, f);
       if (v == null || v === "") continue;
       if (f.type === "enum" && f.options?.length) { const m = f.options.find((o) => nkey(o) === nkey(v)); if (m) values[f.key] = m; }
+      else if (f.type === "multienum") {
+        const said = (Array.isArray(v) ? v : String(v).split(/[,;]/)).map((x) => nkey(x));
+        const picked = (f.options ?? []).filter((o) => said.includes(nkey(o)));
+        if (picked.length) values[f.key] = picked;
+      }
       else if (f.type === "number") { const n = Number(v); if (!Number.isNaN(n)) values[f.key] = n; }
       else if (f.type === "boolean") values[f.key] = Boolean(v);
       else values[f.key] = String(v);

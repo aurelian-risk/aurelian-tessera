@@ -15,7 +15,7 @@ import { packageRelationField, requirementPackage } from "../domain/modelling";
 import { catalogTargets } from "../domain/catalog";
 import { BUNDLED_FRAMEWORKS } from "../profile";
 import { useStore } from "../domain/store";
-import { getType, inPlayField, optionLabel, typeLabel, typeLabelPlural } from "../domain/taxonomy";
+import { getType, inPlayField, optionLabel, typeLabel } from "../domain/taxonomy";
 import { Icon } from "./ui";
 
 export function ModellingPanel({ tax, study, color }: { tax: Taxonomy; study: Study; color: string }) {
@@ -125,20 +125,21 @@ export function ModellingPanel({ tax, study, color }: { tax: Taxonomy; study: St
           <Sentence k="ui.modelling.states-per-requirement-which"
             en="{0} states, per requirement, which classes of object it applies to. Each {1} below is read with its class and every class above it, the requirements of those classes are collected, and one reaching an object twice is carried once. {2} follow for this study{3}."
             parts={[<b>{fw.name}</b>,
-                    (objectType ? typeLabel(objectType) : tr("ui.modelling.object", "object")).toLowerCase(),
+                    (objectType ? typeLabel(objectType) : tr("ui.modelling.object", "object")),
                     String(pkg.items.length),
                     missing.length > 0
                       ? tParts("ui.modelling.of-which-n-are-not", ", of which {0} are not yet recorded")
                           .map((x) => (typeof x === "number" ? String(missing.length) : x)).join("")
                       : tr("ui.modelling.and-all-are-recorded", " and all are recorded")]} />
-          {pkg.unclassifiedItems.length > 0 && <> {pkg.unclassifiedItems.length} requirements name no class at
-            all - nothing can derive them, so they are recorded and set back until someone says they apply.</>}
+          {pkg.unclassifiedItems.length > 0 && <> {tr("ui.modelling.no-class",
+            "{0} requirements have no object class. They remain out of scope until their applicability is confirmed.")
+            .replace("{0}", String(pkg.unclassifiedItems.length))}</>}
         </div>
 
         {pkg.unclassified.length > 0 && (
           <div className="guide warn" style={{ marginBottom: 10 }}>
-            {pkg.unclassified.length} {(objectType ? typeLabelPlural(objectType) : "records").toLowerCase()} carry no
-            class, so nothing can be derived for them: {pkg.unclassified.map((r) => String(r.values.name ?? r.id)).join(", ")}.
+            {tr("ui.modelling.missing-class", "No requirements can be derived for objects without a class.")}
+            {" "}{pkg.unclassified.map((r) => String(r.values.name ?? r.id)).join(", ")}.
           </div>
         )}
 

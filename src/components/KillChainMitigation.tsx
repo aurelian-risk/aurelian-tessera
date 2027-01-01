@@ -45,7 +45,7 @@ export function KillChainMitigation({ tax, study, color }: { tax: Taxonomy; stud
   const inPlay = toggleStates(measureType);
   const measureOpts = measures.map((m) => ({ id: m.id, label: recordTitle(measureType, m) }));
   // Implementation mini-bar on each measure chip: fill AND colour both track the
-  // implementation level itself, so the signal is unambiguous — full=green, then
+  // implementation level itself, so the signal is unambiguous - full=green, then
   // amber → orange → red as coverage drops. (Status stays in the tooltip.)
   const implF = measureType.fields.find((f) => f.key === "implementation_level");
   const statusF = measureType.fields.find((f) => f.key === "status");
@@ -171,7 +171,7 @@ export function KillChainMitigation({ tax, study, color }: { tax: Taxonomy; stud
                         <tr className="detail-row">
                           <td colSpan={2}>
                             {steps.length === 0
-                              ? <div className="empty" style={{ padding: "12px 0" }}>{tr('ui.killchainmitigation.no-kill-chain-steps', 'No kill-chain steps in this scenario yet — add them in Operational Scenarios.')}</div>
+                              ? <div className="empty" style={{ padding: "12px 0" }}>{tr('ui.killchainmitigation.no-kill-chain-steps', 'No kill-chain steps in this scenario yet - add them in Operational Scenarios.')}</div>
                               : (
                                 <div className="kcc-lane">
                                   {steps.map((s, i) => {

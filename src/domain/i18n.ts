@@ -9,7 +9,7 @@
 // That covers both products built on this engine, which need it in opposite directions.
 // Aurelian Lite authors its taxonomy in English and a German table translates it.
 // Grundschutz++ stores the published German BSI vocabulary and an English table gives the
-// reading — so ITS German interface needs no entries at all: nothing is found, the
+// reading - so ITS German interface needs no entries at all: nothing is found, the
 // published value shows, which is what an auditor checks against.
 //
 // Nothing here translates a STORED value. A stored value is data - the engine matches on
@@ -89,7 +89,7 @@ export function chooseLanguage(lang: Lang, productLanguage: Lang = "en"): Lang {
  *  and this function honours it at the next start. The two can disagree, and when they do
  *  the reader's own choice is the one that means something.
  *
- *  A LANGUAGE IS ON OFFER ONLY IF A TABLE NAMES IT — an empty one will do, and an empty
+ *  A LANGUAGE IS ON OFFER ONLY IF A TABLE NAMES IT - an empty one will do, and an empty
  *  one is often exactly right: a product authored in English needs no English entries,
  *  because a key nothing answers already shows English. It still has to be NAMED, or a
  *  reader asking for it is sent to the product's default instead. Found in the fork, at a
@@ -117,7 +117,7 @@ export function t(key: string, authored: string): string {
  *  shifted by one. */
 export function tList(keys: string | string[], authored: string[] | undefined): string[] | undefined {
   // The keys are tried IN ORDER, here, rather than by the caller chaining calls with `??`.
-  // Chained, the first call answers with `authored` on a miss — never undefined — so the
+  // Chained, the first call answers with `authored` on a miss - never undefined - so the
   // second key is unreachable, and a vocabulary written under the shared key is silently
   // never shown. Found in the fork: 13 scale entries written, 0 displayed, no complaint.
   for (const key of typeof keys === "string" ? [keys] : keys) {
@@ -129,7 +129,7 @@ export function tList(keys: string | string[], authored: string[] | undefined): 
 
 /** A phrase whose wording depends on a count.
  *
- *  Seven places here built the plural by adding "s" — which is a rule about English, not
+ *  Seven places here built the plural by adding "s" - which is a rule about English, not
  *  about counting. German has no such rule ("Schritt" / "Schritte", "Datensatz" /
  *  "Datensätze"), so both forms are written out and the number chooses between them.
  *
@@ -150,8 +150,8 @@ export function tn(key: string, n: number, one: string, many: string): string {
 
 /** One sentence, split at its placeholders, so a caller can put something INTO it.
  *
- *  A sentence interrupted by markup — "Residual = position after treatment, <b>derived</b>
- *  from the decision" — is three fragments in the source, and three fragments cannot be
+ *  A sentence interrupted by markup - "Residual = position after treatment, <b>derived</b>
+ *  from the decision" - is three fragments in the source, and three fragments cannot be
  *  translated: German puts the emphasised word somewhere else, and fixed fragment order
  *  forbids that. Written as one string with `{0}` in it, the sentence is whole and the
  *  placeholder travels to wherever the language wants it.
@@ -175,7 +175,7 @@ export function tParts(key: string, authored: string): (string | number)[] {
 /** For tests and for a product that rebuilds its tables. */
 export function clearOverlays(): void { tables.clear(); }
 
-/** Settle the language once, before the first paint — beside the theme, and for the same
+/** Settle the language once, before the first paint - beside the theme, and for the same
  *  reason: a reader should never see one language replaced by another. The product's own
  *  tables are registered first, so a browser asking for a language this build actually
  *  carries gets it, and any other request falls to what the product is authored in. */

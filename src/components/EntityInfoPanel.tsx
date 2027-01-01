@@ -3,7 +3,8 @@
 // field values, and clickable incoming/outgoing relationships (navigate).
 import type { EntityRecord, EntityTypeDef, FieldDef, FieldValue, Study, Taxonomy } from "../domain/types";
 import { t as tr } from "../domain/i18n";
-import { fieldLabel, fieldRelation, getType, inForce, optionLabel, recordTitle, refFields, scaleLabel, typeLabel } from "../domain/taxonomy";
+import { fieldLabel, fieldRelation, getType, inForce, optionLabel, optionLabels, recordTitle, refFields, scaleLabel, typeLabel } from "../domain/taxonomy";
+import { RichText } from "./RichText";
 import { Icon } from "./ui";
 
 /** A value as the register shows it: a switch reads its empty state as the table does, a
@@ -21,6 +22,7 @@ function valueText(tax: Taxonomy, study: Study, type: EntityTypeDef, f: FieldDef
     case "enum": return optionLabel(f, String(v), type);
     case "scale": return typeof v === "number" ? scaleLabel(f, v) : String(v);
     case "boolean": return v ? tr("ui.entityinfo.yes", "yes") : tr("ui.entityinfo.no", "no");
+    case "multienum": return optionLabels(f, v, type) || " - ";
     case "ref": return typeof v === "string" ? nameOf(v) : " - ";
     case "multiref": return Array.isArray(v) && v.length ? (v as string[]).map(nameOf).join(", ") : " - ";
     default: return String(v);
@@ -74,7 +76,7 @@ export function EntityInfoPanel({ tax, study, id, onSelect, onEdit, onClose }: {
       <div className="ip-fields">
         {type.fields.filter((f) => f.type !== "ref" && f.type !== "multiref").map((f) => {
           const txt = valueText(tax, study, type, f, rec.values[f.key] ?? null);
-          if (f.type === "textarea") return txt === " - " ? null : <p key={f.key} className="ip-desc">{txt}</p>;
+          if (f.type === "textarea") return txt === " - " ? null : <RichText key={f.key} className="ip-desc" text={txt} />;
           return <div key={f.key} className="ip-row"><span className="ip-k">{fieldLabel(f, type)}</span><span className="ip-v">{txt}</span></div>;
         })}
       </div>

@@ -92,3 +92,18 @@ export const SERIES_PALETTE = [
 export function polygonPoints(cx: number, cy: number, r: number, n: number, values?: number[]): string {
   return Array.from({ length: n }, (_, i) => polar(cx, cy, (values ? r * values[i] : r), i * 360 / n).join(",")).join(" ");
 }
+
+/** Reference points of a log € axis: 1-2-5 per decade while they fit, then 1-3, then the
+ *  decades alone, then every other decade. `max` is how many labels the axis has room for -
+ *  a lognormal tail can span eight decades, and nineteen labels on 480 px read as one. */
+export function logTicks(lo: number, hi: number, max = 9): number[] {
+  const e0 = Math.floor(Math.log10(lo)), e1 = Math.ceil(Math.log10(hi));
+  const within = (t: number) => t >= lo * 0.999 && t <= hi * 1.001;
+  for (const [mants, step] of [[[1, 2, 5], 1], [[1, 3], 1], [[1], 1], [[1], 2], [[1], 3]] as [number[], number][]) {
+    const ticks: number[] = [];
+    for (let e = e0; e <= e1; e += step) for (const m of mants) { const t = m * Math.pow(10, e); if (within(t)) ticks.push(t); }
+    if (ticks.length <= max) return ticks;
+  }
+  return [];
+}
+

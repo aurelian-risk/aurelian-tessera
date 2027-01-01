@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0 · Copyright (c) Aurelian-Risk
 // Renders a single taxonomy field as the appropriate input control.
-import { t as tr } from "../domain/i18n";
+import { getLanguage, t as tr } from "../domain/i18n";
 import type { FieldDef, FieldValue, EntityTypeDef } from "../domain/types";
 import { fieldHelp, optionLabel, scaleLabel, scaleMax } from "../domain/taxonomy";
 import { suggestTechniques, techniqueLabel } from "../domain/mitre";
 import { MultiSelect, ScaleInput } from "./ui";
+
+/** What the long text fields understand, in one line under the field. */
+export const formatHint = (): string => tr("ui.richtext.hint", "Blank line = new paragraph, “- ” = bullet, “1. ” = numbered item, **bold**, *italic*");
 
 export interface RefOption { id: string; label: string; group?: string }
 
@@ -26,9 +29,11 @@ export function FieldInput({
   /** multiref: grouped/filtered candidate override (e.g. kill-chain predecessors). */
   multirefOptions?: RefOption[];
 }) {
+  const de = getLanguage()==="de";
   switch (field.type) {
     case "textarea":
-      return <textarea value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />;
+      return <><textarea value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
+        <span className="hint">{formatHint()}</span></>;
 
     case "enum": {
       // A TWO-STATE SWITCH IS NEVER UNSET. Silence means the second state is in force, and
@@ -50,6 +55,22 @@ export function FieldInput({
           {(field.options ?? []).map((o) => <option key={o} value={o}>{optionLabel(field, o, type)}</option>)}
           {foreign && <option value={shown}>{shown} ({tr("ui.field.not-in-list", "not in the list")})</option>}
         </select>
+      );
+    }
+
+    case "multienum": {
+      const picked = Array.isArray(value) ? (value as string[]) : [];
+      // In the vocabulary's order whatever the order of the clicks, so the same choice is
+      // the same value - and a stored option the vocabulary has dropped stays visible.
+      const options = [...(field.options ?? []), ...picked.filter((o) => !(field.options ?? []).includes(o))];
+      return (
+        <div className="multi">
+          {options.map((o) => {
+            const on = picked.includes(o);
+            return <button key={o} type="button" aria-pressed={on} className={"btn sm" + (on ? " primary" : "")}
+              onClick={() => onChange(options.filter((x) => (x === o ? !on : picked.includes(x))))}>{optionLabel(field, o, type)}</button>;
+          })}
+        </div>
       );
     }
 
@@ -82,11 +103,11 @@ export function FieldInput({
       const opt = (o: RefOption) => <option key={o.id} value={o.id}>{o.label}</option>;
       return (
         <select value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || null)}>
-          <option value="">{field.required ? "select …" : "(none)"}</option>
+          <option value="">{field.required ? tr("ui.field.select","select …") : de ? "Keine Auswahl" : "(none)"}</option>
           {grouped ? (
             <>
-              <optgroup label="Scenario-linked">{sug.map(opt)}</optgroup>
-              <optgroup label="Other">{rest.map(opt)}</optgroup>
+              <optgroup label={de?"Mit dem Szenario verknüpft":"Scenario-linked"}>{sug.map(opt)}</optgroup>
+              <optgroup label={de?"Weitere":"Other"}>{rest.map(opt)}</optgroup>
             </>
           ) : opts.map(opt)}
         </select>
@@ -95,9 +116,9 @@ export function FieldInput({
 
     case "multiref":
       return (
-        <MultiSelect options={multirefOptions ?? refOptions(field.refType ?? "")}
+        <MultiSelect placeholder={de?"Hinzufügen …":"Add …"} options={multirefOptions ?? refOptions(field.refType ?? "")}
           selected={Array.isArray(value) ? (value as string[]) : []}
-          onChange={(ids) => onChange(ids)} emptyHint={multirefOptions ? "no eligible steps - set this step's order and scenario first" : "no entities to link yet"} />
+          onChange={(ids) => onChange(ids)} emptyHint={de ? (multirefOptions ? "Zuerst Reihenfolge und Szenario festlegen." : "Noch keine Einträge zum Verknüpfen.") : multirefOptions ? "no eligible steps - set this step's order and scenario first" : "no entities to link yet"} />
       );
 
     default:
@@ -110,7 +131,7 @@ export function FieldInput({
         return (
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <input style={{ flex: 1 }} list="dl-mitre-technique" value={String(value ?? "")}
-              placeholder="type or pick a TTP…" onChange={(e) => onChange(e.target.value)} />
+              placeholder={de?"TTP eingeben oder auswählen…":"type or pick a TTP…"} onChange={(e) => onChange(e.target.value)} />
             <select value="" style={{ width: "auto", flex: "none" }}
               title={tactic ? `${tactic} techniques` : "techniques"}
               onChange={(e) => { if (e.target.value) onChange(e.target.value); e.currentTarget.value = ""; }}>

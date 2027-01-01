@@ -5,7 +5,7 @@ Read it alongside the [LICENSE](LICENSE) - Mozilla Public License 2.0, provided 
 
 ## Status: 0.x
 
-First release 2026-08-15, current 0.4.0. The version number says what it says: the method
+First release 2026-08-15, current 0.8.0. The version number says what it says: the method
 coverage is measured and stated (see [`docs/method-conformance.md`](docs/method-conformance.md)),
 and it is not yet complete - that document names, per BSI requirement, what this build does
 not answer.

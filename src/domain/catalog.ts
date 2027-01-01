@@ -40,6 +40,9 @@ function withProps(type: EntityTypeDef, base: Record<string, FieldValue>, it: Fr
       case "boolean":
         out[f.key] = !/^(0|false|nein|no)$/i.test(raw.trim());
         break;
+      case "multienum":
+        out[f.key] = raw.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+        break;
       case "ref": case "multiref":
         break;                                    // a property is text; it cannot name a record id
       default:

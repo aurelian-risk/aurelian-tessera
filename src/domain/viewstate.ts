@@ -122,6 +122,9 @@ const columns = makeStore<string[]>("aurelian_view_cols", "h",
 // it changes the ORDER of what is shown, never which records there are, so it comes back
 // with the reader and stays out of the study. Stored as "key:dir" - one short string, and
 // an unsorted table stores nothing.
+export const registerMode = makeStore<string>("tessera_view_register", "m", v => !v);
+export const savedFilter = makeStore<string>("tessera_view_filter", "f", v => !v);
+
 const sorts = makeStore<string>("aurelian_view_sort", "s", (v) => !v);
 
 // Where a reader pushed a graph node, as offsets from the spot the layout computed. Stored
@@ -185,11 +188,11 @@ export function setNudges(scope: string, moved: Map<string, { x: number; y: numb
  *  arrangements do not outlive it. */
 export function forgetStudy(studyId: string): void {
   const pre = `${studyId}|`;
-  for (const s of [folds, groups, columns, nudges]) s.forget(pre);
+  for (const s of [folds, groups, columns, nudges, sorts, registerMode, savedFilter]) s.forget(pre);
 }
 
 /** Test seam: forget everything and start from storage again. */
 export function resetFoldCache(): void {
-  for (const s of [folds, groups, columns, nudges]) s.reset();
+  for (const s of [folds, groups, columns, nudges, sorts, registerMode, savedFilter]) s.reset();
   touch = 0;
 }

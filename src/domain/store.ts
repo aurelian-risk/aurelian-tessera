@@ -8,20 +8,22 @@ import { forgetStudy } from "./viewstate";
 import type {
   AppState, Bundle, ChangeEntry, EntityRecord, FieldValue, ID, QuantTuning, Study, Taxonomy,
 } from "./types";
-import { DEFAULT_TAXONOMY, getType, recordTitle, reconcileTaxonomy } from "./taxonomy";
-import { scopeValue, deleteChange } from "./scope";
+import { DEFAULT_TAXONOMY, getType, recordTitle, reconcileTaxonomy, settleScope } from "./taxonomy";
 import { reconcileCalibration, type Calibration } from "./calibration";
+import { scopeValue, deleteChange } from "./scope";
+import { applyPlan, type MergePlan } from "./mergepaths";
 import { loadRaw, saveState } from "./persistence";
 import { BUNDLED_FRAMEWORKS } from "../profile";
 import { relabelStudy } from "./relabel";
 import type { Framework } from "./frameworks";
+
 import { appendAll, appendLog, diffValues, entryKey, getEditor, hasHistory, hashValues, sealLog, STUDY_SCOPE, verdictText, verifyLog, type LogInput } from "./audit";
 
-function uid(): ID {
+export function uid(): ID {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
-function nowISO(): string { return new Date().toISOString(); }
+export function nowISO(): string { return new Date().toISOString(); }
 
 export function emptyStudy(name: string, organization = "", scope = ""): Study {
   const ts = nowISO();
@@ -269,7 +271,7 @@ export interface StoreState {
   mergeStudies: (studies: Study[]) => number;
 
   createStudy: (name: string, organization?: string, scope?: string) => ID;
-  updateStudy: (id: ID, patch: Partial<Pick<Study, "name" | "organization" | "scope" | "sector">>) => void;
+  updateStudy: (id: ID, patch: Partial<Pick<Study, "name" | "organization" | "scope" | "sector" | "size" | "readiness" | "threat_danger" | "threat_control">>) => void;
   deleteStudy: (id: ID) => void;
   /** Sign the head of the active study's log. Resolves to the fingerprint used, or null
    *  when there is no key or nothing to seal. */
@@ -278,11 +280,14 @@ export interface StoreState {
 
   addEntity: (type: string, values: Record<string, FieldValue>, source?: string, comment?: string) => ID;
   updateEntity: (id: ID, values: Record<string, FieldValue>, comment?: string) => void;
-  deleteEntity: (id: ID, comment?: string) => void;
-  /** Put a whole set in or out of play in ONE go - see domain/scope.ts. One log entry per
-   *  record, all at the same instant, so the record shows the one decision that was taken
-   *  rather than five separate edits made to carry it out. */
+  /** Put a set of records in or out of scope in ONE action - the record asked about and
+   *  everything scope.ts says goes with it. One entry per record, all in the same instant,
+   *  so the log reads as the single decision it was rather than as five separate edits. */
   setScope: (ids: ID[], inPlay: boolean, comment?: string) => void;
+  /** Join two scenarios as planned (domain/mergepaths.ts): one step in the log's eyes,
+   *  one entry per record it touches. */
+  mergeScenarios: (plan: MergePlan, comment: string, retired: string) => void;
+  deleteEntity: (id: ID, comment?: string) => void;
   /** Bring requirements recorded under a publisher's internal identifier to the readable
    *  one this catalogue carries beside it. */
   relabelRequirements: (fw: Framework) => void;
@@ -392,7 +397,30 @@ export const useStore = create<StoreState>((set, get) => ({
     return study.id;
   },
   updateStudy: (id, patch) => {
-    set({ studies: get().studies.map((s) => (s.id === id ? { ...s, ...patch, updatedAt: nowISO() } : s)) });
+    const ts = nowISO(), editor = getEditor() || "unknown";
+    set({ studies: get().studies.map((s) => {
+      if (s.id !== id) return s;
+      // What the study says about itself is part of the study. The sector is the one that
+      // moves numbers - it selects the base-rate exception behind every attempt rate - so
+      // a change to it that left no trace was a change to every risk figure that left no
+      // trace. Name, organisation and scope are printed in the report and belong for the
+      // same reason. Nothing is written when nothing actually changed.
+      const before = { name: s.name, organization: s.organization, scope: s.scope, sector: s.sector ?? "", size: s.size ?? "", readiness: s.readiness ?? "",
+        // Only where the study has one: a key added for every study would change the
+        // fingerprint of what older entries recorded.
+        ...(s.threat_danger != null || patch.threat_danger != null ? { threat_danger: s.threat_danger ?? "" } : {}),
+        ...(s.threat_control != null || patch.threat_control != null ? { threat_control: s.threat_control ?? "" } : {}) };
+      const after = { ...before, ...Object.fromEntries(
+        Object.entries(patch).map(([k, v]) => [k, v ?? ""])) } as typeof before;
+      const changes = diffValues(before as unknown as Record<string, FieldValue>,
+        after as unknown as Record<string, FieldValue>);
+      const next = { ...s, ...patch, updatedAt: ts };
+      if (!changes.length) return next;
+      return { ...next, log: appendLog(s.log, {
+        ts, editor, kind: "update", entity: STUDY_SCOPE, entityType: "", title: after.name,
+        changes, state: hashValues(after as unknown as Record<string, FieldValue>),
+      }) };
+    }) });
     schedulePersist(get);
   },
   deleteStudy: (id) => {
@@ -423,10 +451,11 @@ export const useStore = create<StoreState>((set, get) => ({
   },
   setActiveStudy: (id) => { set({ activeStudyId: id }); schedulePersist(get); },
 
-  addEntity: (type, values, source, comment) => {
+  addEntity: (type, entered, source, comment) => {
     const id = uid();
     const ts = nowISO();
     const tax = get().taxonomy;
+    const values = settleScope(getType(tax, type), entered);
     mutateActive(get, set, (study) => {
       const rec: EntityRecord = { id, type, values, createdAt: ts, updatedAt: ts, ...(source ? { source } : {}) };
       return {
@@ -437,11 +466,12 @@ export const useStore = create<StoreState>((set, get) => ({
     });
     return id;
   },
-  updateEntity: (id, values, comment) => {
+  updateEntity: (id, entered, comment) => {
     const tax = get().taxonomy;
     mutateActive(get, set, (study) => {
       const cur = study.entities.find((e) => e.id === id);
       if (!cur) return study;
+      const values = settleScope(getType(tax, cur.type), entered);
       const changes = diffValues(cur.values, values);
       if (!changes.length && !comment) return study;   // no-op edit: leave record and log alone
       const ts = nowISO();
@@ -465,7 +495,7 @@ export const useStore = create<StoreState>((set, get) => ({
         // in play. A type that declares none cannot be set back, and is left alone.
         const sv = scopeValue(tax, e, inPlay);
         if (!sv || String(e.values[sv.key] ?? "") === sv.value) return e;   // already there
-        const values = { ...e.values, [sv.key]: sv.value };
+        const values = settleScope(getType(tax, e.type), { ...e.values, [sv.key]: sv.value });
         const next = { ...e, values, updatedAt: ts };
         entries.push({ ...stamp(tax, next, ts), kind: "update",
           changes: diffValues(e.values, values), comment, state: hashValues(values) });
@@ -473,6 +503,26 @@ export const useStore = create<StoreState>((set, get) => ({
       });
       if (!entries.length) return study;
       return { ...study, entities, log: appendAll(study.log, entries) };
+    });
+  },
+  mergeScenarios: (plan, comment, retired) => {
+    const tax = get().taxonomy;
+    mutateActive(get, set, (study) => {
+      const ts = nowISO(), entries: LogInput[] = [];
+      const was = new Map(study.entities.map((e) => [e.id, e])), out = new Set(plan.retire);
+      const joined = applyPlan(study, plan);
+      const entities = joined.entities.map((e) => {
+        const before = was.get(e.id);
+        if (!before) { entries.push({ ...stamp(tax, e, ts), kind: "create", comment, state: hashValues(e.values) }); return e; }
+        const sv = out.has(e.id) ? scopeValue(tax, e, false) : null;
+        const values = sv ? { ...e.values, [sv.key]: sv.value } : e.values;
+        const changes = diffValues(before.values, values);
+        if (!changes.length) return before;
+        const next = { ...e, values, updatedAt: ts };
+        entries.push({ ...stamp(tax, next, ts), kind: "update", changes, comment: sv ? retired : comment, state: hashValues(values) });
+        return next;
+      });
+      return entries.length ? { ...joined, entities, log: appendAll(study.log, entries) } : study;
     });
   },
   deleteEntity: (id, comment) => {
